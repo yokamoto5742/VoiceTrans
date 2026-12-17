@@ -309,14 +309,13 @@ class TestRecordingLifecycleHandleAudioFile:
     def setup_method(self):
         (self.lifecycle, self.master, self.recorder, _, self.th, _, _) = _make_lifecycle()
         self.update_btn, self.update_label = _wire_callbacks(self.lifecycle)
-        self.master.clipboard_get.return_value = '/test/audio.wav'
 
     @patch('service.recording_lifecycle.os.path.exists', return_value=True)
     def test_starts_file_transcription_in_thread(self, _mock_exists):
         """正常系: 音声ファイルの文字起こしを処理スレッドで開始し、完了を監視する"""
         self.th.is_processing.side_effect = [False, True]
 
-        self.lifecycle.handle_audio_file(None)
+        self.lifecycle.handle_audio_file('/test/audio.wav')
 
         self.update_label.assert_called_once_with('音声ファイル処理中...')
         self.th.start_file_transcription.assert_called_once_with(
@@ -327,7 +326,7 @@ class TestRecordingLifecycleHandleAudioFile:
     @patch('service.recording_lifecycle.os.path.exists', return_value=False)
     def test_missing_file_notifies(self, _mock_exists):
         """異常系: ファイルがなければ通知して処理しない"""
-        self.lifecycle.handle_audio_file(None)
+        self.lifecycle.handle_audio_file('/test/audio.wav')
 
         self.lifecycle.show_notification.assert_called_once_with(  # type: ignore[attr-defined]
             'エラー', '音声ファイルが見つかりません'
@@ -338,7 +337,7 @@ class TestRecordingLifecycleHandleAudioFile:
         """異常系: 前回の処理中は開始しない"""
         self.th.is_processing.return_value = True
 
-        self.lifecycle.handle_audio_file(None)
+        self.lifecycle.handle_audio_file('/test/audio.wav')
 
         self.th.start_file_transcription.assert_not_called()
 
@@ -346,7 +345,7 @@ class TestRecordingLifecycleHandleAudioFile:
         """異常系: 録音中は開始しない"""
         self.recorder.is_recording = True
 
-        self.lifecycle.handle_audio_file(None)
+        self.lifecycle.handle_audio_file('/test/audio.wav')
 
         self.th.start_file_transcription.assert_not_called()
 

@@ -2,7 +2,7 @@ import logging
 import os
 import threading
 import tkinter as tk
-from typing import Any, Callable, Optional
+from typing import Callable, Optional
 
 from app.ui_queue_processor import UIQueueProcessor
 from service.audio_file_manager import AudioFileManager
@@ -188,14 +188,13 @@ class RecordingLifecycle:
         else:
             self._reset_status()
 
-    def handle_audio_file(self, event: Any) -> None:
-        """クリップボードから音声ファイルパスを取得して文字起こしする"""
+    def handle_audio_file(self, file_path: str) -> None:
+        """保存済みの音声ファイルを文字起こしする"""
         if self.recorder.is_recording or self.transcription_handler.is_processing():
             logging.warning('音声ファイルの処理をスキップ: 録音中または前回の処理中です')
             return
 
         try:
-            file_path = self.master.clipboard_get()
             if not os.path.exists(file_path):
                 self.show_notification('エラー', '音声ファイルが見つかりません')
                 return

@@ -18,7 +18,8 @@ class UIComponents:
             toggle_recording: Callable[[], None],
             toggle_punctuation: Callable[[], None],
             change_mode: Callable[[str], None],
-            reload_replacements: Callable[[], None]
+            reload_replacements: Callable[[], None],
+            load_audio_file: Callable[[str], None]
     ):
         self.master = master
         self.config = config
@@ -26,6 +27,7 @@ class UIComponents:
         self._toggle_punctuation = toggle_punctuation
         self._change_mode = change_mode
         self._reload_replacements = reload_replacements
+        self._load_audio_file = load_audio_file
         self.mode_var = tk.StringVar(master=master, value=config.gemini_mode)
         self.mode_combobox: Optional[ttk.Combobox] = None
         self.status_label: Optional[tk.Label] = None
@@ -140,9 +142,7 @@ class UIComponents:
     def reload_latest_audio(self) -> None:
         latest_file = self.get_latest_audio_file()
         if latest_file:
-            self.master.clipboard_clear()
-            self.master.clipboard_append(latest_file)
-            self.master.event_generate('<<LoadAudioFile>>')
+            self._load_audio_file(latest_file)
         else:
             messagebox.showwarning('警告', '音声ファイルが見つかりません')
 
@@ -163,9 +163,7 @@ class UIComponents:
             initialdir=self.config.temp_dir
         )
         if file_path:
-            self.master.clipboard_clear()
-            self.master.clipboard_append(file_path)
-            self.master.event_generate('<<LoadAudioFile>>')
+            self._load_audio_file(file_path)
 
     def open_replacements_editor(self) -> None:
         ReplacementsEditor(self.master, self.config, on_saved=self._reload_replacements)

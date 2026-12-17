@@ -32,6 +32,7 @@ class VoiceInputManager:
             toggle_punctuation=self.toggle_punctuation,
             change_mode=self.change_mode,
             reload_replacements=self.reload_replacements,
+            load_audio_file=recording_lifecycle.handle_audio_file,
         )
         self.ui_components.setup_ui(version)
 
@@ -49,8 +50,6 @@ class VoiceInputManager:
             self.close_application,
             recording_lifecycle.toggle_edit_recording,
         )
-
-        self.master.bind('<<LoadAudioFile>>', recording_lifecycle.handle_audio_file)
 
         if config.start_minimized:
             self.master.iconify()
