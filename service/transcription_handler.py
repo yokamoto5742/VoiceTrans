@@ -40,6 +40,26 @@ class TranscriptionHandler:
         self.cancel_processing = False
         self.processing_thread: Optional[threading.Thread] = None
 
+    def is_processing(self) -> bool:
+        return self.processing_thread is not None and self.processing_thread.is_alive()
+
+    def start_transcription(
+            self,
+            frames: List[bytes],
+            sample_rate: int,
+            on_complete: Callable[[str], None],
+            on_error: Callable[[str], None],
+            source_text: Optional[str] = None
+    ) -> None:
+        """音声フレームの文字起こしを処理スレッドで開始する"""
+        self.processing_thread = threading.Thread(
+            target=self.transcribe_frames,
+            args=(frames, sample_rate, on_complete, on_error, source_text),
+            daemon=True,
+            name='Transcription-Thread'
+        )
+        self.processing_thread.start()
+
     def transcribe_frames(
             self,
             frames: List[bytes],
@@ -133,12 +153,12 @@ class TranscriptionHandler:
         self.client.mode = mode
 
     def wait_for_processing(self, timeout: float = 5.0) -> bool:
-        """処理スレッドの完了を待機する"""
-        if self.processing_thread and self.processing_thread.is_alive():
-            logging.info('処理スレッドの完了を待機中...')
-            self.processing_thread.join(timeout=timeout)
-            return not self.processing_thread.is_alive()
-        return True
+        """処理スレッドの完了を待機する。時間内に終われば True を返す"""
+        if self.processing_thread is None or not self.processing_thread.is_alive():
+            return True
+        logging.info('処理スレッドの完了を待機中...')
+        self.processing_thread.join(timeout=timeout)
+        return not self.processing_thread.is_alive()
 
     def cancel(self) -> None:
         """処理をキャンセルする"""

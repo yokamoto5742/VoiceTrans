@@ -285,6 +285,29 @@ class TestTranscriptionHandlerWaitForProcessing:
         assert result is False
 
 
+class TestTranscriptionHandlerStartTranscription:
+    """start_transcription()とis_processing()のテストクラス"""
+
+    def test_is_processing_false_without_thread(self):
+        """正常系: 処理スレッドがなければ処理中ではない"""
+        handler, *_ = _make_handler()
+
+        assert handler.is_processing() is False
+
+    def test_start_transcription_runs_in_thread(self):
+        """正常系: 文字起こしを処理スレッドで実行し、終われば処理中でなくなる"""
+        handler, *_ = _make_handler()
+        on_complete = Mock()
+        on_error = Mock()
+
+        with patch.object(handler, 'transcribe_frames') as mock_transcribe:
+            handler.start_transcription([b'audio'], 16000, on_complete, on_error, '元の文章')
+            assert handler.wait_for_processing(1.0) is True
+
+        mock_transcribe.assert_called_once_with([b'audio'], 16000, on_complete, on_error, '元の文章')
+        assert handler.is_processing() is False
+
+
 class TestTranscriptionHandlerCancelAndReset:
     """TranscriptionHandlerのcancel()とreset_cancel()のテストクラス"""
 

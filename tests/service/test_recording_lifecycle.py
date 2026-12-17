@@ -1,4 +1,3 @@
-import threading
 import tkinter as tk
 from unittest.mock import Mock, patch
 
@@ -30,7 +29,7 @@ def _make_lifecycle(config_dict: dict | None = None):
 
     audio_file_manager = Mock(spec=AudioFileManager)
     transcription_handler = Mock(spec=TranscriptionHandler)
-    transcription_handler.processing_thread = None
+    transcription_handler.is_processing.return_value = False
     transcription_handler.use_punctuation = True
 
     clipboard_manager = Mock(spec=ClipboardManager)
@@ -181,9 +180,7 @@ class TestRecordingLifecycleStartRecording:
 
     def test_start_recording_raises_if_thread_alive(self):
         """異常系: 処理スレッドが実行中の場合はRuntimeError"""
-        mock_thread = Mock()
-        mock_thread.is_alive.return_value = True
-        self.th.processing_thread = mock_thread
+        self.th.is_processing.return_value = True
 
         with pytest.raises(RuntimeError, match="前回の処理が完了していません"):
             self.lifecycle.start_recording()
@@ -203,21 +200,30 @@ class TestRecordingLifecycleStopRecording:
             self.lifecycle.recording_timer.cancel.assert_called()  # type: ignore[attr-defined]
             mock_process.assert_called_once()
 
-    @patch('service.recording_lifecycle.threading.Thread')
-    def test_stop_recording_process(self, mock_thread_class):
+    def test_stop_recording_process(self):
         """正常系: 録音停止処理の詳細"""
         test_frames = [b'frame1', b'frame2']
         self.recorder.stop_recording.return_value = (test_frames, 16000)
-
-        mock_thread = Mock()
-        mock_thread_class.return_value = mock_thread
+        self.th.is_processing.return_value = True
 
         self.lifecycle._stop_recording_process()
 
         self.recorder.stop_recording.assert_called_once()
         self.update_btn.assert_called_once_with(False)
         self.update_label.assert_called_once_with("テキスト出力中...")
-        mock_thread.start.assert_called_once()
+        self.th.start_transcription.assert_called_once_with(
+            test_frames, 16000, self.lifecycle._safe_ui_update, self.lifecycle._handle_error, None
+        )
+        self.master.after.assert_called_once_with(100, self.lifecycle._watch_processing)
+
+    def test_watch_processing_resets_status_when_done(self):
+        """正常系: 処理が終わったらステータスを待機中に戻す"""
+        self.th.is_processing.return_value = False
+
+        self.lifecycle._watch_processing()
+
+        self.update_label.assert_called_once_with('Pauseキーで音声入力開始/停止')
+        self.master.after.assert_not_called()
 
     def test_stop_recording_recorder_error(self):
         """異常系: 録音停止時のエラー"""
@@ -237,14 +243,10 @@ class TestRecordingLifecycleEditRecording:
         self.update_btn, self.update_label = _wire_callbacks(self.lifecycle)
         self.recorder.stop_recording.return_value = ([b'frame'], 16000)
 
-    def _processing_thread_args(self, mock_thread_class: Mock) -> tuple:
-        for call_item in mock_thread_class.call_args_list:
-            if call_item.kwargs.get('target') == self.th.transcribe_frames:
-                return call_item.kwargs['args']
-        raise AssertionError('文字起こしスレッドが生成されていません')
+    def _passed_source_text(self):
+        return self.th.start_transcription.call_args.args[4]
 
-    @patch('service.recording_lifecycle.threading.Thread', wraps=threading.Thread)
-    def test_edit_recording_passes_selected_text(self, mock_thread_class):
+    def test_edit_recording_passes_selected_text(self):
         """正常系: 録音中に取得した選択範囲を文字起こしに渡す"""
         self.clipboard_manager.capture_selection.return_value = '元の文章'
 
@@ -255,10 +257,9 @@ class TestRecordingLifecycleEditRecording:
 
         self.recorder.start_recording.assert_called_once()
         self.update_label.assert_any_call('音声編集中... (scroll_lockキーで停止)')
-        assert self._processing_thread_args(mock_thread_class)[4] == '元の文章'
+        assert self._passed_source_text() == '元の文章'
 
-    @patch('service.recording_lifecycle.threading.Thread', wraps=threading.Thread)
-    def test_normal_recording_after_edit_passes_none(self, mock_thread_class):
+    def test_normal_recording_after_edit_passes_none(self):
         """正常系: 通常の録音では選択範囲を取得せずNoneを渡す"""
         with patch.object(self.lifecycle, '_safe_record'):
             self.lifecycle.toggle_edit_recording()
@@ -266,20 +267,17 @@ class TestRecordingLifecycleEditRecording:
             self.lifecycle.stop_recording()
             self.recorder.is_recording = False
             self.clipboard_manager.capture_selection.reset_mock()
-            self.th.processing_thread = None
-            mock_thread_class.reset_mock()
+            self.th.start_transcription.reset_mock()
             self.lifecycle.toggle_recording()
         self.recorder.is_recording = True
         self.lifecycle.toggle_recording()
 
         self.clipboard_manager.capture_selection.assert_not_called()
-        assert self._processing_thread_args(mock_thread_class)[4] is None
+        assert self._passed_source_text() is None
 
     def test_edit_recording_skips_when_processing(self):
         """異常系: 前回の処理中は録音も選択範囲の取得もしない"""
-        busy_thread = Mock()
-        busy_thread.is_alive.return_value = True
-        self.th.processing_thread = busy_thread
+        self.th.is_processing.return_value = True
 
         self.lifecycle.toggle_edit_recording()
 
@@ -335,7 +333,6 @@ class TestRecordingLifecycleCleanup:
         lifecycle, _, recorder, _afm, th, _, ui = _make_lifecycle()
         _wire_callbacks(lifecycle)
         recorder.is_recording = False
-        th.processing_thread = None
 
         lifecycle.cleanup()
 
@@ -346,10 +343,9 @@ class TestRecordingLifecycleCleanup:
 
     def test_cleanup_stops_active_recording(self):
         """正常系: 録音中の場合は停止する"""
-        lifecycle, _, recorder, _, th, _, _ = _make_lifecycle()
+        lifecycle, _, recorder, _, _, _, _ = _make_lifecycle()
         _wire_callbacks(lifecycle)
         recorder.is_recording = True
-        th.processing_thread = None
 
         with patch.object(lifecycle, 'stop_recording') as mock_stop:
             lifecycle.cleanup()
@@ -361,10 +357,17 @@ class TestRecordingLifecycleCleanup:
         _wire_callbacks(lifecycle)
         recorder.is_recording = False
 
-        mock_thread = Mock(spec=threading.Thread)
-        mock_thread.is_alive.side_effect = [True] + [False] * 49
-        th.processing_thread = mock_thread
+        lifecycle.cleanup()
+
+        th.wait_for_processing.assert_called_once_with(5.0)
+
+    def test_cleanup_warns_when_processing_not_finished(self, caplog):
+        """異常系: 待機しても処理が終わらなければ警告を出す"""
+        lifecycle, _, recorder, _, th, _, _ = _make_lifecycle()
+        _wire_callbacks(lifecycle)
+        recorder.is_recording = False
+        th.wait_for_processing.return_value = False
 
         lifecycle.cleanup()
 
-        mock_thread.is_alive.assert_called()
+        assert '処理スレッドが時間内に終了しませんでした' in caplog.text

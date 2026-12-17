@@ -1,7 +1,6 @@
 import logging
 import os
 import threading
-import time
 import tkinter as tk
 from typing import Any, Callable, Optional
 
@@ -129,8 +128,7 @@ class RecordingLifecycle:
         return selected_text
 
     def start_recording(self) -> None:
-        if (self.transcription_handler.processing_thread and
-                self.transcription_handler.processing_thread.is_alive()):
+        if self.transcription_handler.is_processing():
             raise RuntimeError('前回の処理が完了していません')
 
         self._selection_thread = None
@@ -174,36 +172,21 @@ class RecordingLifecycle:
             self._update_record_button(False)
             self._update_status_label('テキスト出力中...')
 
-            self.transcription_handler.processing_thread = threading.Thread(
-                target=self.transcription_handler.transcribe_frames,
-                args=(frames, sample_rate, self._safe_ui_update, self._handle_error,
-                      source_text),
-                daemon=True
+            self.transcription_handler.start_transcription(
+                frames, sample_rate, self._safe_ui_update, self._handle_error, source_text
             )
-            self.transcription_handler.processing_thread.start()
-
-            if self.ui_processor.is_ui_valid():
-                self.master.after(
-                    100,
-                    self._check_process_thread,
-                    self.transcription_handler.processing_thread
-                )
+            self._watch_processing()
         except Exception as e:
             self._handle_error(f'録音停止処理中にエラー: {str(e)}')
 
-    def _check_process_thread(self, thread: threading.Thread) -> None:
-        """処理スレッドの完了を監視し完了後にステータスを更新する"""
-        try:
-            if not thread.is_alive():
-                self._reset_status()
-                self.transcription_handler.processing_thread = None
-                return
-
-            self._update_status_label('テキスト出力中...')
-            if self.ui_processor.is_ui_valid():
-                self.master.after(100, self._check_process_thread, thread)
-        except Exception as e:
-            logging.error(f'処理スレッドチェック中にエラー: {str(e)}')
+    def _watch_processing(self) -> None:
+        """処理スレッドの完了を監視し、完了したらステータスを待機中に戻す"""
+        if not self.ui_processor.is_ui_valid():
+            return
+        if self.transcription_handler.is_processing():
+            self.master.after(100, self._watch_processing)
+        else:
+            self._reset_status()
 
     def handle_audio_file(self, event: Any) -> None:
         """クリップボードから音声ファイルパスを取得して文字起こしする"""
@@ -246,17 +229,8 @@ class RecordingLifecycle:
             if self.recorder.is_recording:
                 self.stop_recording()
 
-            if (self.transcription_handler.processing_thread and
-                    self.transcription_handler.processing_thread.is_alive()):
-                logging.info('処理スレッドの完了を待機中...')
-                for _ in range(50):
-                    if not self.transcription_handler.processing_thread.is_alive():
-                        break
-                    time.sleep(0.1)
-
-                if self.transcription_handler.processing_thread.is_alive():
-                    logging.warning('処理スレッドが強制終了されました')
-                    self.transcription_handler.processing_thread.join(1.0)
+            if not self.transcription_handler.wait_for_processing(5.0):
+                logging.warning('処理スレッドが時間内に終了しませんでした')
 
             self.recording_timer.cleanup()
             self.audio_file_manager.cleanup_temp_files()
