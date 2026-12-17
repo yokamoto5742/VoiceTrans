@@ -199,8 +199,8 @@ class TestTranscriptionHandlerTranscribeFrames:
         assert args[0] == self.mock_on_error
 
 
-class TestTranscriptionHandlerHandleAudioFile:
-    """TranscriptionHandlerのhandle_audio_file()メソッドのテストクラス"""
+class TestTranscriptionHandlerTranscribeFile:
+    """TranscriptionHandlerのtranscribe_file()メソッドのテストクラス"""
 
     def setup_method(self):
         self.mock_on_complete = Mock()
@@ -208,39 +208,39 @@ class TestTranscriptionHandlerHandleAudioFile:
 
     @patch('service.transcription_handler.transcribe_audio')
     @patch('service.transcription_handler.process_punctuation')
-    def test_handle_audio_file_success(self, mock_process_punct, mock_transcribe_audio):
+    def test_transcribe_file_success(self, mock_process_punct, mock_transcribe_audio):
         """正常系: 音声ファイル処理成功"""
-        handler, _, _, _, _ = _make_handler()
+        handler, _, _, _, ui_processor = _make_handler()
         mock_transcribe_audio.return_value = "文字起こし結果"
         mock_process_punct.return_value = "処理済み結果"
 
-        handler.handle_audio_file('/test/audio.wav', self.mock_on_complete, self.mock_on_error)
+        handler.transcribe_file('/test/audio.wav', self.mock_on_complete, self.mock_on_error)
 
         mock_transcribe_audio.assert_called_once_with(
             '/test/audio.wav', handler.client
         )
         mock_process_punct.assert_called_once_with("文字起こし結果", False)
-        self.mock_on_complete.assert_called_once_with("処理済み結果")
+        ui_processor.schedule_callback.assert_called_once_with(self.mock_on_complete, "処理済み結果")
 
     @patch('service.transcription_handler.transcribe_audio')
-    def test_handle_audio_file_transcription_fails(self, mock_transcribe_audio):
+    def test_transcribe_file_transcription_fails(self, mock_transcribe_audio):
         """異常系: 文字起こし失敗"""
-        handler, _, _, _, _ = _make_handler()
+        handler, _, _, _, ui_processor = _make_handler()
         mock_transcribe_audio.return_value = None
 
-        handler.handle_audio_file('/test/audio.wav', self.mock_on_complete, self.mock_on_error)
+        handler.transcribe_file('/test/audio.wav', self.mock_on_complete, self.mock_on_error)
 
-        self.mock_on_error.assert_called_once_with('音声ファイルの処理に失敗しました')
+        ui_processor.schedule_callback.assert_called_once_with(self.mock_on_error, '音声ファイルの処理に失敗しました')
 
     @patch('service.transcription_handler.transcribe_audio')
-    def test_handle_audio_file_with_exception(self, mock_transcribe_audio):
+    def test_transcribe_file_with_exception(self, mock_transcribe_audio):
         """異常系: 処理中に例外発生"""
-        handler, _, _, _, _ = _make_handler()
+        handler, _, _, _, ui_processor = _make_handler()
         mock_transcribe_audio.side_effect = Exception("処理エラー")
 
-        handler.handle_audio_file('/test/audio.wav', self.mock_on_complete, self.mock_on_error)
+        handler.transcribe_file('/test/audio.wav', self.mock_on_complete, self.mock_on_error)
 
-        self.mock_on_error.assert_called_once_with('処理エラー')
+        ui_processor.schedule_callback.assert_called_once_with(self.mock_on_error, '処理エラー')
 
 
 class TestTranscriptionHandlerWaitForProcessing:

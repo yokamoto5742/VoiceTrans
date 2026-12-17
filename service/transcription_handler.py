@@ -52,9 +52,23 @@ class TranscriptionHandler:
             source_text: Optional[str] = None
     ) -> None:
         """音声フレームの文字起こしを処理スレッドで開始する"""
+        self._start_thread(
+            self.transcribe_frames, frames, sample_rate, on_complete, on_error, source_text
+        )
+
+    def start_file_transcription(
+            self,
+            file_path: str,
+            on_complete: Callable[[str], None],
+            on_error: Callable[[str], None]
+    ) -> None:
+        """保存した音声ファイルの文字起こしを処理スレッドで開始する"""
+        self._start_thread(self.transcribe_file, file_path, on_complete, on_error)
+
+    def _start_thread(self, target: Callable[..., None], *args: Any) -> None:
         self.processing_thread = threading.Thread(
-            target=self.transcribe_frames,
-            args=(frames, sample_rate, on_complete, on_error, source_text),
+            target=target,
+            args=args,
             daemon=True,
             name='Transcription-Thread'
         )
@@ -118,22 +132,21 @@ class TranscriptionHandler:
             logging.debug(f'詳細: {traceback.format_exc()}')
             self.ui_processor.schedule_callback(on_error, str(e))
 
-    def handle_audio_file(
+    def transcribe_file(
             self,
             file_path: str,
             on_complete: Callable[[str], None],
             on_error: Callable[[str], None]
     ) -> None:
-        """保存した音声ファイルを文字起こしする"""
+        """保存した音声ファイルを文字起こしし、結果を UI スレッドに返す"""
         try:
             transcription = transcribe_audio(file_path, self.client)
-            if transcription:
-                transcription = self.transform_text(transcription)
-                on_complete(transcription)
-            else:
+            if not transcription:
                 raise ValueError('音声ファイルの処理に失敗しました')
+            self.ui_processor.schedule_callback(on_complete, self.transform_text(transcription))
         except Exception as e:
-            on_error(str(e))
+            logging.error(f'音声ファイルの文字起こし中にエラー: {str(e)}')
+            self.ui_processor.schedule_callback(on_error, str(e))
 
     def transform_text(self, text: str) -> str:
         """空白除去→置換→句読点処理の順にテキストを整形する

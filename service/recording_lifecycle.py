@@ -190,6 +190,10 @@ class RecordingLifecycle:
 
     def handle_audio_file(self, event: Any) -> None:
         """クリップボードから音声ファイルパスを取得して文字起こしする"""
+        if self.recorder.is_recording or self.transcription_handler.is_processing():
+            logging.warning('音声ファイルの処理をスキップ: 録音中または前回の処理中です')
+            return
+
         try:
             file_path = self.master.clipboard_get()
             if not os.path.exists(file_path):
@@ -197,16 +201,12 @@ class RecordingLifecycle:
                 return
 
             self._update_status_label('音声ファイル処理中...')
-
-            self.transcription_handler.handle_audio_file(
-                file_path,
-                self._safe_ui_update,
-                lambda e: self.show_notification('エラー', e)
+            self.transcription_handler.start_file_transcription(
+                file_path, self._safe_ui_update, self._handle_error
             )
+            self._watch_processing()
         except Exception as e:
-            self.show_notification('エラー', str(e))
-        finally:
-            self._reset_status()
+            self._handle_error(f'音声ファイルの処理中にエラー: {str(e)}')
 
     def _safe_ui_update(self, text: str) -> None:
         """文字起こし完了後にクリップボードコピーとペーストを実行する"""
