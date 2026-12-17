@@ -226,32 +226,22 @@ class TestRecordingTimerAutoStop:
         )
 
     def test_auto_stop_ui_callback(self):
-        """正常系: 自動停止のUIコールバック実行"""
+        """正常系: 自動停止では録音を止めるだけで、アプリは終了しない"""
         self.timer._auto_stop_ui()
 
-        self.mock_notification.assert_called_once_with("自動停止", "アプリケーションを終了します")
+        self.mock_notification.assert_called_once_with("自動停止", "音声入力を停止しました")
         self.mock_on_auto_stop.assert_called_once()
-        self.mock_master.after.assert_called_once_with(1000, self.mock_master.quit)
+        self.mock_master.after.assert_not_called()
+        self.mock_master.quit.assert_not_called()
 
-    def test_auto_stop_ui_with_exception(self):
-        """異常系: 自動停止UI処理で例外発生時は通知のみ行い after は呼ばない"""
+    def test_auto_stop_ui_with_exception(self, caplog):
+        """異常系: 自動停止UI処理で例外が発生してもログに残して続行する"""
         self.mock_on_auto_stop.side_effect = Exception("auto stop error")
 
         self.timer._auto_stop_ui()
 
         self.mock_notification.assert_called_once()
-        # 例外後は master.after(quit) をスケジュールしない
-        self.mock_master.after.assert_not_called()
-
-    def test_auto_stop_ui_when_ui_invalid(self):
-        """異常系: UI無効時の自動停止"""
-        self.mock_ui_processor.is_ui_valid.return_value = False
-
-        self.timer._auto_stop_ui()
-
-        self.mock_notification.assert_called_once()
-        self.mock_on_auto_stop.assert_called_once()
-        self.mock_master.after.assert_not_called()
+        assert "自動停止処理中にエラー" in caplog.text
 
 
 class TestRecordingTimerFiveSecondNotification:
