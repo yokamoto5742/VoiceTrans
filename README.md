@@ -44,7 +44,7 @@
 
    | セクション | キー | 内容 |
    |---|---|---|
-   | `[GEMINI]` | `model` | 使用するモデル（コード上の既定値は `gemini-3.5-transcribe`） |
+   | `[GEMINI]` | `model` | 使用するモデル |
    | `[GEMINI]` | `language_codes` | 認識する言語コード。カンマ区切りで複数指定可（既定値は `ja-JP`） |
    | `[GEMINI]` | `mode` | `verbatim` または `smart` |
    | `[GEMINI]` | `custom_vocabulary_file` | 専門用語ファイル名。空にすると無効 |
