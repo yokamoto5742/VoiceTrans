@@ -210,7 +210,7 @@ auto_stop_timer = 120
 ```
 
 ### Q. ログはどこにありますか
-**A.** `[LOGGING]` の `log_directory`（既定値は `logs`）に `VoiceTrans.log` が出力されます。相対パスの場合は、プロジェクトのルートからのパスです。日付ごとに分割され、`log_retention_days` 日分を保持します。詳しく調べるときは、`debug_mode = True` にすると同じフォルダに `debug.log` が出力されます。
+**A.** `[LOGGING]` の `log_directory`（既定値は `logs`）に `VoiceTrans.log` が出力されます。相対パスの場合は、プロジェクトのルートからのパスです。日付ごとに分割され、`log_retention_days` 日分を保持します。詳しく調べるときは、`log_level = DEBUG` にすると `VoiceTrans.log` にデバッグ用の詳細なログも出力されます。
 
 ## ライセンス
 

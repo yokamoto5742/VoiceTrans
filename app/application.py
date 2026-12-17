@@ -14,7 +14,7 @@ from service.text_transformer import load_replacements
 from service.transcription_handler import TranscriptionHandler
 from utils.app_config import AppConfig
 from utils.config_manager import load_config
-from utils.log_rotation import setup_debug_logging, setup_logging
+from utils.log_rotation import setup_logging
 
 
 class Application:
@@ -25,7 +25,6 @@ class Application:
         raw_config = load_config()
         config = AppConfig(raw_config)
         setup_logging(config.raw_config)
-        setup_debug_logging(config.raw_config)
 
         logging.info('アプリケーションを開始します')
 

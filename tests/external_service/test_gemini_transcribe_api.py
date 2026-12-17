@@ -11,7 +11,7 @@ from external_service.gemini_transcribe_api import (
     GeminiTranscribeClient,
     _build_transcription_config,
     _load_custom_vocabulary,
-    _pcm_to_wav,
+    pcm_to_wav,
     is_source_text_within_limit,
     setup_gemini_client,
     transcribe_audio,
@@ -208,7 +208,7 @@ class TestPcmToWav:
 
     def test_wraps_pcm_in_wav_container(self):
         """正常系: 生PCMをWAVコンテナに包みヘッダ情報を保持する"""
-        wav_bytes = _pcm_to_wav(PCM_SAMPLE, 16000, 1)
+        wav_bytes = pcm_to_wav(PCM_SAMPLE, 16000, 1)
 
         with wave.open(io.BytesIO(wav_bytes), 'rb') as wf:
             assert wf.getframerate() == 16000

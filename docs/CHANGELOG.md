@@ -7,6 +7,15 @@
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-17
+
+### 変更
+- `debug_mode` 設定を廃止した。`debug_mode = True` にしても `debug.log` には何も書かれていなかったため、`setup_debug_logging` と `config.ini` の `debug_mode` を削除した。詳しいログが必要な場合は `config.ini` の `log_level` を `DEBUG` にすると `VoiceTrans.log` に出力される。README の記述も合わせて更新した
+- 実際には排他になっていなかった `ClipboardManager` の `_clipboard_lock` を削除した。動作は変わらない
+
+### 修正
+- 録音の保存のたびに PyAudio が作られたまま終了処理されず、PortAudio が残り続ける問題を修正した。WAV の組み立てを `external_service` の `pcm_to_wav` に一本化し、`_pcm_to_wav` から `pcm_to_wav` に改名した
+
 ## [1.1.3] - 2026-12-17
 
 ### 変更

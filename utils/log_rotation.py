@@ -89,39 +89,3 @@ def cleanup_old_logs(log_directory: str, retention_days: int, project_name: str)
 
     except Exception as e:
         logging.error(f"ログクリーンアップ処理中にエラーが発生しました: {str(e)}")
-
-
-def setup_debug_logging(config=None):
-    if config is None:
-        config = load_config()
-
-    try:
-        debug_mode = get_config_value(config, 'LOGGING', 'debug_mode', False)
-
-        if not debug_mode:
-            return None
-
-        log_directory = get_config_value(config, 'LOGGING', 'log_directory', 'logs')
-
-        if not os.path.isabs(log_directory):
-            project_root = os.path.dirname(os.path.dirname(__file__))
-            log_directory = os.path.join(project_root, log_directory)
-
-        debug_logger = logging.getLogger('debug')
-        debug_logger.setLevel(logging.DEBUG)
-
-        debug_log_path = os.path.join(log_directory, 'debug.log')
-        debug_handler = logging.FileHandler(debug_log_path, encoding='utf-8')
-        debug_formatter = logging.Formatter(
-            '%(asctime)s - %(name)s - %(levelname)s - %(funcName)s:%(lineno)d - %(message)s'
-        )
-        debug_handler.setFormatter(debug_formatter)
-        debug_logger.addHandler(debug_handler)
-        debug_logger.propagate = False
-
-        logging.info(f"デバッグログが有効化されました: {debug_log_path}")
-        return debug_logger
-
-    except Exception as e:
-        logging.error(f"デバッグログ設定中にエラーが発生しました: {str(e)}")
-        return None

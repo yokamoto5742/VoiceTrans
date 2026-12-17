@@ -1,150 +1,92 @@
 import logging
 import os
 import time
-from unittest.mock import Mock, patch
+import wave
+from unittest.mock import patch
 
 from service.audio_file_manager import AudioFileManager
 from tests.conftest import dict_to_app_config
 
 
+def _config(temp_dir, channels: int = 1):
+    return dict_to_app_config({
+        'PATHS': {'TEMP_DIR': str(temp_dir)},
+        'AUDIO': {'CHANNELS': str(channels)},
+    })
+
+
 class TestAudioFileManagerSaveAudio:
     """AudioFileManager.save_audioのテストクラス"""
 
-    def setup_method(self):
-        self.mock_config = {
-            'PATHS': {
-                'TEMP_DIR': '/test/temp'
-            },
-            'AUDIO': {
-                'CHANNELS': '1'
-            }
-        }
-        self.test_frames = [b'frame1', b'frame2', b'frame3']
-        self.sample_rate = 16000
+    test_frames = [b'\x01\x00', b'\x02\x00', b'\x03\x00']
 
-    @patch('service.audio_file_manager.os.makedirs')
-    @patch('service.audio_file_manager.wave.open')
-    @patch('service.audio_file_manager.pyaudio.PyAudio')
     @patch('service.audio_file_manager.datetime')
-    def test_save_audio_success(self, mock_datetime, mock_pyaudio_class, mock_wave_open, mock_makedirs):
+    def test_save_audio_success(self, mock_datetime, tmp_path):
         """正常系: 音声ファイル保存成功"""
         mock_datetime.now.return_value.strftime.return_value = "20240101_120000"
 
-        mock_wave_file = Mock()
-        mock_wave_open.return_value.__enter__.return_value = mock_wave_file
+        manager = AudioFileManager(_config(tmp_path))
+        result = manager.save_audio(self.test_frames, 16000)
 
-        mock_pyaudio_instance = Mock()
-        mock_pyaudio_class.return_value = mock_pyaudio_instance
-        mock_pyaudio_instance.get_sample_size.return_value = 2
+        assert result is not None
+        assert result == os.path.join(str(tmp_path), 'audio_20240101_120000.wav')
+        with wave.open(result, 'rb') as wf:
+            assert wf.getnchannels() == 1
+            assert wf.getsampwidth() == 2
+            assert wf.getframerate() == 16000
+            assert wf.readframes(wf.getnframes()) == b'\x01\x00\x02\x00\x03\x00'
 
-        manager = AudioFileManager(dict_to_app_config(self.mock_config))
-        result = manager.save_audio(self.test_frames, self.sample_rate)
+    def test_save_audio_creates_temp_dir(self, tmp_path):
+        """正常系: 保存先のディレクトリがなければ作成する"""
+        temp_dir = tmp_path / 'new_dir'
 
-        expected_path = os.path.join('/test/temp', 'audio_20240101_120000.wav')
-        assert result == expected_path
-        mock_wave_file.setnchannels.assert_called_once_with(1)
-        mock_wave_file.setsampwidth.assert_called_once_with(2)
-        mock_wave_file.setframerate.assert_called_once_with(16000)
-        mock_wave_file.writeframes.assert_called_once_with(b'frame1frame2frame3')
+        manager = AudioFileManager(_config(temp_dir))
+        result = manager.save_audio(self.test_frames, 16000)
 
-    @patch('service.audio_file_manager.os.makedirs')
-    @patch('service.audio_file_manager.wave.open')
-    @patch('service.audio_file_manager.pyaudio.PyAudio')
-    @patch('service.audio_file_manager.datetime')
-    def test_save_audio_empty_frames(self, mock_datetime, mock_pyaudio_class, mock_wave_open, mock_makedirs):
+        assert result is not None
+        assert os.path.exists(result)
+
+    def test_save_audio_empty_frames(self, tmp_path):
         """境界値: 空のフレームデータ"""
-        mock_datetime.now.return_value.strftime.return_value = "20240101_120000"
-
-        mock_wave_file = Mock()
-        mock_wave_open.return_value.__enter__.return_value = mock_wave_file
-
-        mock_pyaudio_instance = Mock()
-        mock_pyaudio_class.return_value = mock_pyaudio_instance
-        mock_pyaudio_instance.get_sample_size.return_value = 2
-
-        manager = AudioFileManager(dict_to_app_config(self.mock_config))
-        result = manager.save_audio([], self.sample_rate)
+        manager = AudioFileManager(_config(tmp_path))
+        result = manager.save_audio([], 16000)
 
         assert result is not None
-        mock_wave_file.writeframes.assert_called_once_with(b'')
+        with wave.open(result, 'rb') as wf:
+            assert wf.getnframes() == 0
 
-    @patch('service.audio_file_manager.os.makedirs')
-    @patch('service.audio_file_manager.wave.open')
-    @patch('service.audio_file_manager.pyaudio.PyAudio')
-    @patch('service.audio_file_manager.datetime')
-    def test_save_audio_stereo_channels(self, mock_datetime, mock_pyaudio_class, mock_wave_open, mock_makedirs):
+    def test_save_audio_stereo_channels(self, tmp_path):
         """正常系: ステレオ音声の保存"""
-        stereo_config = {
-            'PATHS': {'TEMP_DIR': '/test/temp'},
-            'AUDIO': {'CHANNELS': '2'}
-        }
-        mock_datetime.now.return_value.strftime.return_value = "20240101_120000"
-
-        mock_wave_file = Mock()
-        mock_wave_open.return_value.__enter__.return_value = mock_wave_file
-
-        mock_pyaudio_instance = Mock()
-        mock_pyaudio_class.return_value = mock_pyaudio_instance
-        mock_pyaudio_instance.get_sample_size.return_value = 2
-
-        manager = AudioFileManager(dict_to_app_config(stereo_config))
-        result = manager.save_audio(self.test_frames, self.sample_rate)
+        manager = AudioFileManager(_config(tmp_path, channels=2))
+        result = manager.save_audio([b'\x01\x00\x02\x00'], 16000)
 
         assert result is not None
-        mock_wave_file.setnchannels.assert_called_once_with(2)
+        with wave.open(result, 'rb') as wf:
+            assert wf.getnchannels() == 2
 
-    @patch('service.audio_file_manager.os.makedirs')
-    @patch('service.audio_file_manager.wave.open')
-    @patch('service.audio_file_manager.pyaudio.PyAudio')
-    @patch('service.audio_file_manager.datetime')
-    def test_save_audio_different_sample_rates(self, mock_datetime, mock_pyaudio_class, mock_wave_open, mock_makedirs):
+    def test_save_audio_different_sample_rates(self, tmp_path):
         """正常系: 異なるサンプルレート"""
-        mock_datetime.now.return_value.strftime.return_value = "20240101_120000"
-
-        mock_wave_file = Mock()
-        mock_wave_open.return_value.__enter__.return_value = mock_wave_file
-
-        mock_pyaudio_instance = Mock()
-        mock_pyaudio_class.return_value = mock_pyaudio_instance
-        mock_pyaudio_instance.get_sample_size.return_value = 2
-
-        manager = AudioFileManager(dict_to_app_config(self.mock_config))
+        manager = AudioFileManager(_config(tmp_path))
         result = manager.save_audio(self.test_frames, 44100)
 
         assert result is not None
-        mock_wave_file.setframerate.assert_called_once_with(44100)
+        with wave.open(result, 'rb') as wf:
+            assert wf.getframerate() == 44100
 
-    @patch('service.audio_file_manager.os.makedirs')
-    @patch('service.audio_file_manager.wave.open')
-    @patch('service.audio_file_manager.datetime')
-    def test_save_audio_wave_file_error(self, mock_datetime, mock_makedirs, mock_wave_open):
-        """異常系: WAVファイル作成エラー"""
-        mock_datetime.now.return_value.strftime.return_value = "20240101_120000"
-        mock_wave_open.side_effect = Exception("Wave file creation error")
-
-        manager = AudioFileManager(dict_to_app_config(self.mock_config))
-        result = manager.save_audio(self.test_frames, self.sample_rate)
+    @patch('service.audio_file_manager.open', side_effect=OSError("write error"))
+    def test_save_audio_write_error(self, mock_open, tmp_path):
+        """異常系: ファイル書き込みエラー"""
+        manager = AudioFileManager(_config(tmp_path))
+        result = manager.save_audio(self.test_frames, 16000)
 
         assert result is None
 
-    @patch('service.audio_file_manager.os.makedirs')
-    @patch('service.audio_file_manager.wave.open')
-    @patch('service.audio_file_manager.pyaudio.PyAudio')
-    @patch('service.audio_file_manager.datetime')
-    def test_save_audio_logging(self, mock_datetime, mock_pyaudio_class, mock_wave_open, mock_makedirs, caplog):
+    def test_save_audio_logging(self, tmp_path, caplog):
         """ログ出力の確認"""
         caplog.set_level(logging.INFO)
-        mock_datetime.now.return_value.strftime.return_value = "20240101_120000"
 
-        mock_wave_file = Mock()
-        mock_wave_open.return_value.__enter__.return_value = mock_wave_file
-
-        mock_pyaudio_instance = Mock()
-        mock_pyaudio_class.return_value = mock_pyaudio_instance
-        mock_pyaudio_instance.get_sample_size.return_value = 2
-
-        manager = AudioFileManager(dict_to_app_config(self.mock_config))
-        result = manager.save_audio(self.test_frames, self.sample_rate)
+        manager = AudioFileManager(_config(tmp_path))
+        result = manager.save_audio(self.test_frames, 16000)
 
         assert result is not None
         assert "音声ファイル保存完了" in caplog.text
@@ -153,29 +95,10 @@ class TestAudioFileManagerSaveAudio:
 class TestAudioFileManagerPerformance:
     """AudioFileManagerのパフォーマンステスト"""
 
-    @patch('service.audio_file_manager.os.makedirs')
-    @patch('service.audio_file_manager.wave.open')
-    @patch('service.audio_file_manager.pyaudio.PyAudio')
-    @patch('service.audio_file_manager.datetime')
-    def test_large_audio_data_performance(self, mock_datetime, mock_pyaudio_class, mock_wave_open, mock_makedirs):
+    def test_large_audio_data_performance(self, tmp_path):
         """大量音声データの処理性能テスト"""
-        mock_datetime.now.return_value.strftime.return_value = "20240101_120000"
-
         large_frames = [b'x' * 1024 for _ in range(160)]
-
-        mock_wave_file = Mock()
-        mock_wave_open.return_value.__enter__.return_value = mock_wave_file
-
-        mock_pyaudio_instance = Mock()
-        mock_pyaudio_class.return_value = mock_pyaudio_instance
-        mock_pyaudio_instance.get_sample_size.return_value = 2
-
-        config = {
-            'PATHS': {'TEMP_DIR': '/test/temp'},
-            'AUDIO': {'CHANNELS': '1'}
-        }
-
-        manager = AudioFileManager(dict_to_app_config(config))
+        manager = AudioFileManager(_config(tmp_path))
 
         start_time = time.time()
         result = manager.save_audio(large_frames, 16000)

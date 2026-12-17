@@ -1,12 +1,10 @@
 import glob
 import logging
 import os
-import wave
 from datetime import datetime, timedelta
 from typing import List, Optional
 
-import pyaudio
-
+from external_service.gemini_transcribe_api import pcm_to_wav
 from utils.app_config import AppConfig
 
 
@@ -25,11 +23,9 @@ class AudioFileManager:
             timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
             temp_path = os.path.join(temp_dir, f'audio_{timestamp}.wav')
 
-            with wave.open(temp_path, 'wb') as wf:
-                wf.setnchannels(self._config.audio_channels)
-                wf.setsampwidth(pyaudio.PyAudio().get_sample_size(pyaudio.paInt16))
-                wf.setframerate(sample_rate)
-                wf.writeframes(b''.join(frames))
+            wav_bytes = pcm_to_wav(b''.join(frames), sample_rate, self._config.audio_channels)
+            with open(temp_path, 'wb') as f:
+                f.write(wav_bytes)
 
             logging.info(f'音声ファイル保存完了: {temp_path}')
             return temp_path

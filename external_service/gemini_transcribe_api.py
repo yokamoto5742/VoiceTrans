@@ -132,7 +132,7 @@ def _build_transcription_config(
     return transcription_config
 
 
-def _pcm_to_wav(audio_bytes: bytes, sample_rate: int, channels: int) -> bytes:
+def pcm_to_wav(audio_bytes: bytes, sample_rate: int, channels: int) -> bytes:
     """生PCMをメモリ上でWAVコンテナに包む。サンプリングレートとチャンネル数をヘッダで伝える"""
     buffer = io.BytesIO()
     with wave.open(buffer, 'wb') as wf:
@@ -201,7 +201,7 @@ def transcribe_pcm(
         return None
 
     try:
-        wav_bytes = _pcm_to_wav(audio_bytes, sample_rate, channels)
+        wav_bytes = pcm_to_wav(audio_bytes, sample_rate, channels)
     except (OSError, wave.Error) as e:
         logging.error(f'WAV変換エラー: {str(e)}')
         return None

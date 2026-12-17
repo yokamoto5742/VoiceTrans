@@ -17,7 +17,6 @@ class ClipboardManager:
 
     def __init__(self, config: AppConfig):
         self._config = config
-        self._clipboard_lock = threading.Lock()
 
     def initialize(self) -> bool:
         """クリップボード機能を初期化してテストする"""
@@ -47,8 +46,7 @@ class ClipboardManager:
 
     def capture_selection(self) -> str:
         """アクティブウィンドウで選択中のテキストを取得する"""
-        with self._clipboard_lock:
-            return copy_selected_text()
+        return copy_selected_text()
 
     def _paste_in_thread(self, text: str) -> None:
         """バックグラウンドスレッドでクリップボードコピー→ペーストを実行"""
@@ -75,19 +73,18 @@ class ClipboardManager:
     def emergency_recovery(self) -> bool:
         """クリップボードの動作を復旧する"""
         try:
-            with self._clipboard_lock:
-                pyperclip.copy('')
-                time.sleep(0.1)
+            pyperclip.copy('')
+            time.sleep(0.1)
 
-                test_text = 'クリップボード初期化テスト'
-                pyperclip.copy(test_text)
-                time.sleep(0.1)
+            test_text = 'クリップボード初期化テスト'
+            pyperclip.copy(test_text)
+            time.sleep(0.1)
 
-                if pyperclip.paste() == test_text:
-                    return True
-                else:
-                    logging.error('クリップボード復旧失敗')
-                    return False
+            if pyperclip.paste() == test_text:
+                return True
+            else:
+                logging.error('クリップボード復旧失敗')
+                return False
 
         except Exception as e:
             logging.error(f'クリップボード復旧中にエラー: {str(e)}')
