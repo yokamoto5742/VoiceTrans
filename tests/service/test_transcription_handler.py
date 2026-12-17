@@ -70,7 +70,7 @@ class TestTranscriptionHandlerTranscribeFrames:
     @patch('service.transcription_handler.process_punctuation')
     def test_transcribe_frames_success(self, mock_process_punct, mock_transcribe_pcm):
         """正常系: 音声フレームの文字起こし成功"""
-        handler, config, _, audio_file_manager, ui_processor = _make_handler()
+        handler, _, _, audio_file_manager, ui_processor = _make_handler()
         frames = [b'audio_data_1', b'audio_data_2']
         sample_rate = 16000
         mock_transcribe_pcm.return_value = "文字起こし結果"
@@ -81,7 +81,7 @@ class TestTranscriptionHandlerTranscribeFrames:
         assert _wait_until_called(audio_file_manager.save_audio)
         audio_file_manager.save_audio.assert_called_once_with(frames, sample_rate)
         mock_transcribe_pcm.assert_called_once_with(
-            b'audio_data_1audio_data_2', sample_rate, config, handler.client, 1, None
+            b'audio_data_1audio_data_2', sample_rate, handler.client, 1, None
         )
         mock_process_punct.assert_called_once_with("文字起こし結果", False)
         ui_processor.schedule_callback.assert_called_once_with(
@@ -91,7 +91,7 @@ class TestTranscriptionHandlerTranscribeFrames:
     @patch('service.transcription_handler.transcribe_pcm')
     def test_transcribe_frames_passes_source_text(self, mock_transcribe_pcm):
         """正常系: 音声編集では選択範囲をAPIに渡し、結果も整形する"""
-        handler, config, _, _, ui_processor = _make_handler()
+        handler, _, _, _, ui_processor = _make_handler()
         mock_transcribe_pcm.return_value = "書き直した文章。"
 
         handler.transcribe_frames(
@@ -99,7 +99,7 @@ class TestTranscriptionHandlerTranscribeFrames:
         )
 
         mock_transcribe_pcm.assert_called_once_with(
-            b'audio', 16000, config, handler.client, 1, "元の文章"
+            b'audio', 16000, handler.client, 1, "元の文章"
         )
         ui_processor.schedule_callback.assert_called_once_with(
             self.mock_on_complete, "書き直した文章"
@@ -210,14 +210,14 @@ class TestTranscriptionHandlerHandleAudioFile:
     @patch('service.transcription_handler.process_punctuation')
     def test_handle_audio_file_success(self, mock_process_punct, mock_transcribe_audio):
         """正常系: 音声ファイル処理成功"""
-        handler, config, _, _, _ = _make_handler()
+        handler, _, _, _, _ = _make_handler()
         mock_transcribe_audio.return_value = "文字起こし結果"
         mock_process_punct.return_value = "処理済み結果"
 
         handler.handle_audio_file('/test/audio.wav', self.mock_on_complete, self.mock_on_error)
 
         mock_transcribe_audio.assert_called_once_with(
-            '/test/audio.wav', config, handler.client
+            '/test/audio.wav', handler.client
         )
         mock_process_punct.assert_called_once_with("文字起こし結果", False)
         self.mock_on_complete.assert_called_once_with("処理済み結果")

@@ -39,8 +39,6 @@ class TranscriptionHandler:
 
         self.cancel_processing = False
         self.processing_thread: Optional[threading.Thread] = None
-        self.transcribe_audio_func = transcribe_audio
-        self.transcribe_pcm_func = transcribe_pcm
 
     def transcribe_frames(
             self,
@@ -72,10 +70,9 @@ class TranscriptionHandler:
             ).start()
 
             logging.info('文字起こし開始')
-            transcription = self.transcribe_pcm_func(
+            transcription = transcribe_pcm(
                 pcm_bytes,
                 sample_rate,
-                self.config,
                 self.client,
                 self.config.audio_channels,
                 source_text,
@@ -109,11 +106,7 @@ class TranscriptionHandler:
     ) -> None:
         """保存した音声ファイルを文字起こしする"""
         try:
-            transcription = self.transcribe_audio_func(
-                file_path,
-                self.config,
-                self.client
-            )
+            transcription = transcribe_audio(file_path, self.client)
             if transcription:
                 transcription = self.transform_text(transcription)
                 on_complete(transcription)

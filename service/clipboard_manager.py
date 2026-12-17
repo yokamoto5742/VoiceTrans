@@ -6,7 +6,6 @@ import pyperclip
 
 from service.paste_backend import (
     copy_selected_text,
-    is_paste_available,
     safe_clipboard_copy,
     safe_paste_text,
 )
@@ -23,9 +22,6 @@ class ClipboardManager:
     def initialize(self) -> bool:
         """クリップボード機能を初期化してテストする"""
         try:
-            if not is_paste_available():
-                logging.error('貼り付け機能初期化失敗')
-
             result = self.emergency_recovery()
             if not result:
                 logging.warning('クリップボード初期化テストに失敗しました')

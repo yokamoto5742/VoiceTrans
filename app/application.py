@@ -43,7 +43,7 @@ class Application:
         ui_processor = UIQueueProcessor(root)
         ui_processor.start()
 
-        notification_manager = NotificationManager(root, config)
+        notification_manager = NotificationManager(root)
 
         transcription_handler = TranscriptionHandler(
             config, client, audio_file_manager, ui_processor,

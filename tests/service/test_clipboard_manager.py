@@ -13,45 +13,24 @@ def _make_manager(paste_delay: float = 0.1):
 class TestClipboardManagerInitialize:
     """ClipboardManager.initialize()のテストクラス"""
 
-    @patch('service.clipboard_manager.is_paste_available')
     @patch('service.clipboard_manager.pyperclip.paste')
     @patch('service.clipboard_manager.pyperclip.copy', new=Mock())
     @patch('service.clipboard_manager.time.sleep', new=Mock())
-    def test_initialize_success(self, mock_paste, mock_is_available):
+    def test_initialize_success(self, mock_paste):
         """正常系: 初期化成功"""
-        mock_is_available.return_value = True
         mock_paste.return_value = 'クリップボード初期化テスト'
 
         manager = _make_manager()
         result = manager.initialize()
 
         assert result is True
-        mock_is_available.assert_called_once()
 
-    @patch('service.clipboard_manager.is_paste_available')
     @patch('service.clipboard_manager.pyperclip.paste')
     @patch('service.clipboard_manager.pyperclip.copy', new=Mock())
     @patch('service.clipboard_manager.time.sleep', new=Mock())
-    def test_initialize_paste_unavailable(self, mock_paste, mock_is_available, caplog):
-        """異常系: ペースト機能が利用不可の場合 False を返しエラーログを出力する"""
-        caplog.set_level(logging.ERROR)
-        mock_is_available.return_value = False
-        mock_paste.return_value = 'test'
-
-        manager = _make_manager()
-        result = manager.initialize()
-
-        assert result is False
-        assert "貼り付け機能初期化失敗" in caplog.text
-
-    @patch('service.clipboard_manager.is_paste_available')
-    @patch('service.clipboard_manager.pyperclip.paste')
-    @patch('service.clipboard_manager.pyperclip.copy', new=Mock())
-    @patch('service.clipboard_manager.time.sleep', new=Mock())
-    def test_initialize_recovery_failure(self, mock_paste, mock_is_available, caplog):
+    def test_initialize_recovery_failure(self, mock_paste, caplog):
         """異常系: クリップボード復旧失敗"""
         caplog.set_level(logging.WARNING)
-        mock_is_available.return_value = True
         mock_paste.return_value = 'unexpected'  # 期待値と一致しない
 
         manager = _make_manager()
@@ -60,7 +39,7 @@ class TestClipboardManagerInitialize:
         assert result is False
         assert "クリップボード初期化テストに失敗しました" in caplog.text
 
-    @patch('service.clipboard_manager.is_paste_available', new=Mock(side_effect=Exception("初期化エラー")))
+    @patch.object(ClipboardManager, 'emergency_recovery', new=Mock(side_effect=Exception("初期化エラー")))
     def test_initialize_exception(self, caplog):
         """異常系: 例外発生"""
         caplog.set_level(logging.ERROR)

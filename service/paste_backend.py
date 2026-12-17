@@ -51,10 +51,6 @@ def safe_paste_text() -> bool:
         logger.debug("safe_paste_text完了")
         return True
 
-    except OSError as e:
-        logger.error(f"OSエラー（キーボード操作失敗）: {e}")
-        logger.debug(f"詳細: {traceback.format_exc()}")
-        return False
     except Exception as e:
         logger.error(f"貼り付け操作に失敗: {type(e).__name__}: {e}")
         logger.debug(f"詳細: {traceback.format_exc()}")
@@ -85,11 +81,3 @@ def copy_selected_text(timeout: float = 0.5) -> str:
         logger.error(f"選択範囲の取得に失敗: {type(e).__name__}: {e}")
         return ''
 
-
-def is_paste_available() -> bool:
-    """貼り付け可能かどうかをチェック"""
-    try:
-        return True
-    except Exception as e:
-        logger.error(f"貼り付け機能利用不可: {e}")
-        return False

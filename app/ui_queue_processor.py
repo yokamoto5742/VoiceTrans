@@ -1,6 +1,5 @@
 import logging
 import queue
-import threading
 import tkinter as tk
 from typing import Callable
 
@@ -11,7 +10,6 @@ class UIQueueProcessor:
     def __init__(self, master: tk.Tk):
         self.master = master
         self._ui_queue: queue.Queue = queue.Queue()
-        self._ui_lock = threading.Lock()
         self._is_shutting_down = False
 
     def start(self) -> None:
@@ -55,14 +53,9 @@ class UIQueueProcessor:
         if self._is_shutting_down:
             return False
         try:
-            with self._ui_lock:
-                return bool(self.master and self.master.winfo_exists())
-        except (tk.TclError, Exception):
+            return bool(self.master and self.master.winfo_exists())
+        except Exception:
             return False
-
-    @property
-    def is_shutting_down(self) -> bool:
-        return self._is_shutting_down
 
     def shutdown(self) -> None:
         self._is_shutting_down = True

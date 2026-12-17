@@ -7,6 +7,17 @@
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-17
+
+### 変更
+- 呼び出し元のない未使用コードを削除した。`is_paste_available`、`NotificationManager` の `show_error_message` `show_status_message` `_update_status_label`、`get_log_info`、`UIComponents.callbacks`、`UIQueueProcessor.is_shutting_down`、`TranscriptionHandler` の `transcribe_*_func` 属性などが対象
+- `NotificationManager` と `transcribe_pcm` `transcribe_audio` から、使われていない `config` 引数を削除した
+- `process_punctuation`、`replace_text`、`safe_paste_text`、`is_ui_valid` の過剰な例外処理を整理し、不要な `_ui_lock` も削除した
+- 画面から見た動作は変わらない
+
+### 削除
+- どこからも参照されていない設定項目 `use_comma` を、`config.ini` と `AppConfig` から削除した
+
 ## [1.1.2] - 2026-12-17
 
 ### 修正

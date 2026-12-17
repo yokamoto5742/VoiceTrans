@@ -191,7 +191,6 @@ def _transcribe_wav(
 def transcribe_pcm(
         audio_bytes: bytes,
         sample_rate: int,
-        config: AppConfig,
         client: GeminiTranscribeClient,
         channels: int = 1,
         source_text: Optional[str] = None,
@@ -220,7 +219,6 @@ def _read_pcm_from_wav(file_path: str) -> tuple[bytes, int, int]:
 
 def transcribe_audio(
         audio_file_path: str,
-        config: AppConfig,
         client: GeminiTranscribeClient
 ) -> Optional[str]:
     """保存済み音声ファイルを読み込んで文字起こしする"""
@@ -242,4 +240,4 @@ def transcribe_audio(
         logging.error(f'音声ファイル読込エラー: {str(e)}')
         return None
 
-    return transcribe_pcm(pcm, sample_rate, config, client, channels)
+    return transcribe_pcm(pcm, sample_rate, client, channels)

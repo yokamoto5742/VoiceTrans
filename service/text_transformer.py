@@ -11,14 +11,7 @@ def process_punctuation(text: str, use_punctuation: bool) -> str:
     if use_punctuation:
         return text
 
-    try:
-        return text.replace('。', '').replace('、', '')
-    except (AttributeError, TypeError) as e:
-        logging.error(f'句読点処理中にタイプエラー: {str(e)}')
-        return text
-    except Exception as e:
-        logging.error(f'句読点処理中に予期しないエラー: {str(e)}')
-        return text
+    return text.replace('。', '').replace('、', '')
 
 
 def load_replacements(replacements_path: str) -> Dict[str, str]:
@@ -73,20 +66,6 @@ def replace_text(text: str, replacements: Dict[str, str]) -> str:
         logging.warning('置換辞書が空です')
         return text
 
-    try:
-        result = text
-        logging.info(f'テキスト置換開始 - 文字数: {len(text)}')
-
-        for old, new in replacements.items():
-            if old in result:
-                before_replace = result
-                result = result.replace(old, new)
-                if before_replace != result:
-                    logging.debug(f'置換実行: \'{old}\' → \'{new}\'')
-
-        logging.info('テキスト置換完了')
-        return result
-
-    except Exception as e:
-        logging.error(f'テキスト置換中にエラーが発生: {str(e)}', exc_info=True)
-        return text
+    for old, new in replacements.items():
+        text = text.replace(old, new)
+    return text

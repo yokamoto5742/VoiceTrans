@@ -252,18 +252,16 @@ class TestTranscribePcm:
 
     def test_empty_audio_returns_none(self):
         """異常系: 音声データが空ならNoneを返す"""
-        config = dict_to_app_config(BASE_CONFIG)
         client, _ = make_client()
 
-        assert transcribe_pcm(b'', 16000, config, client) is None
+        assert transcribe_pcm(b'', 16000, client) is None
 
     def test_sends_wav_with_transcription_config(self):
         """正常系: WAVに変換しtranscription_config付きでインライン送信する"""
-        config = dict_to_app_config(BASE_CONFIG)
         client, create = make_client(custom_vocabulary=('心房細動',))
         set_output_text(create, 'おはようございます')
 
-        result = transcribe_pcm(PCM_SAMPLE, 16000, config, client, 1)
+        result = transcribe_pcm(PCM_SAMPLE, 16000, client, 1)
 
         assert result == 'おはようございます'
         kwargs = create.call_args.kwargs
@@ -281,11 +279,10 @@ class TestTranscribePcm:
 
     def test_sends_source_text_for_voice_editing(self):
         """正常系: source_text を渡すと音声編集のリクエストになる"""
-        config = dict_to_app_config(BASE_CONFIG)
         client, create = make_client()
         set_output_text(create, '書き直した文章')
 
-        result = transcribe_pcm(PCM_SAMPLE, 16000, config, client, 1, '元の文章')
+        result = transcribe_pcm(PCM_SAMPLE, 16000, client, 1, '元の文章')
 
         assert result == '書き直した文章'
         transcription_config = create.call_args.kwargs['generation_config']['transcription_config']
@@ -293,27 +290,24 @@ class TestTranscribePcm:
 
     def test_empty_output_text_returns_empty_string(self):
         """正常系: 結果が空文字ならそのまま空文字を返す"""
-        config = dict_to_app_config(BASE_CONFIG)
         client, create = make_client()
         set_output_text(create, '')
 
-        assert transcribe_pcm(PCM_SAMPLE, 16000, config, client) == ''
+        assert transcribe_pcm(PCM_SAMPLE, 16000, client) == ''
 
     def test_none_output_text_returns_empty_string(self):
         """正常系: output_textがNoneでも空文字として扱う"""
-        config = dict_to_app_config(BASE_CONFIG)
         client, create = make_client()
         set_output_text(create, None)
 
-        assert transcribe_pcm(PCM_SAMPLE, 16000, config, client) == ''
+        assert transcribe_pcm(PCM_SAMPLE, 16000, client) == ''
 
     def test_api_error_returns_none(self):
         """異常系: API例外時はNoneを返す"""
-        config = dict_to_app_config(BASE_CONFIG)
         client, create = make_client()
         create.side_effect = RuntimeError('API失敗')
 
-        assert transcribe_pcm(PCM_SAMPLE, 16000, config, client) is None
+        assert transcribe_pcm(PCM_SAMPLE, 16000, client) is None
 
 
 class TestTranscribeAudio:
@@ -327,26 +321,23 @@ class TestTranscribeAudio:
 
     def test_invalid_file_returns_none(self, tmp_path):
         """異常系: 検証に失敗したファイルはNoneを返す"""
-        config = dict_to_app_config(BASE_CONFIG)
         client, _ = make_client()
 
-        assert transcribe_audio(str(tmp_path / 'none.wav'), config, client) is None
+        assert transcribe_audio(str(tmp_path / 'none.wav'), client) is None
 
     def test_transcribes_saved_file(self, tmp_path):
         """正常系: 保存済みWAVを読み込んで文字起こしする"""
         path = tmp_path / 'audio.wav'
         self._write_wav(path)
-        config = dict_to_app_config(BASE_CONFIG)
         client, create = make_client()
         set_output_text(create, 'テストです')
 
-        assert transcribe_audio(str(path), config, client) == 'テストです'
+        assert transcribe_audio(str(path), client) == 'テストです'
 
     def test_broken_wav_returns_none(self, tmp_path):
         """異常系: WAVとして読めないファイルはNoneを返す"""
         path = tmp_path / 'broken.wav'
         path.write_bytes(b'not a wav file')
-        config = dict_to_app_config(BASE_CONFIG)
         client, _ = make_client()
 
-        assert transcribe_audio(str(path), config, client) is None
+        assert transcribe_audio(str(path), client) is None

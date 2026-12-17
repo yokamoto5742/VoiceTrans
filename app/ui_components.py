@@ -18,7 +18,6 @@ class UIComponents:
     ):
         self.master = master
         self.config = config
-        self.callbacks = callbacks
         self._toggle_recording = callbacks.get('toggle_recording', lambda: None)
         self._toggle_punctuation = callbacks.get('toggle_punctuation', lambda: None)
         self._change_mode = callbacks.get('change_mode', lambda mode: None)
@@ -119,7 +118,6 @@ class UIComponents:
         self.status_label.pack(pady=10)
 
     def update_callbacks(self, callbacks: Dict[str, Callable]) -> None:
-        self.callbacks = callbacks
         self._toggle_recording = callbacks.get('toggle_recording', self._toggle_recording)
         self._toggle_punctuation = callbacks.get('toggle_punctuation', self._toggle_punctuation)
         self._change_mode = callbacks.get('change_mode', self._change_mode)

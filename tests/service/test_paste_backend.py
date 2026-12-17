@@ -8,7 +8,6 @@ from service.paste_backend import (
     copy_selected_text,
     safe_clipboard_copy,
     safe_paste_text,
-    is_paste_available
 )
 
 
@@ -366,49 +365,6 @@ class TestSafePasteText:
         mock_controller.press.assert_called_once_with('v')
 
 
-class TestIsPasteAvailable:
-    """貼り付け機能利用可否チェックのテストクラス"""
-
-    def test_is_paste_available_success(self):
-        """正常系: 常にTrueを返す"""
-        # Act
-        result = is_paste_available()
-
-        # Assert
-        assert result is True
-
-    def test_is_paste_available_always_true(self):
-        """正常系: keyboardライブラリが利用可能"""
-        # Act
-        # keyboardライブラリがインポートされていれば常にTrue
-        result = is_paste_available()
-
-        # Assert
-        assert result is True
-
-    def test_is_paste_available_multiple_calls(self):
-        """正常系: 複数回呼び出しても常にTrue"""
-        # Act
-        results = [is_paste_available() for _ in range(5)]
-
-        # Assert
-        assert all(results)
-
-    @patch('service.paste_backend.logger.error')
-    def test_is_paste_available_exception_handling(self, mock_logger_error):
-        """異常系: 例外が発生した場合（現実的にはまれ）"""
-        # Note: 現在の実装では常にTrueを返すため、
-        # この関数内で例外が発生するシナリオは実際には存在しないが、
-        # 将来の拡張性のためテストケースを用意
-
-        # Act
-        result = is_paste_available()
-
-        # Assert
-        assert result is True
-        mock_logger_error.assert_not_called()
-
-
 class TestIntegrationScenarios:
     """統合シナリオテスト"""
 
@@ -455,22 +411,6 @@ class TestIntegrationScenarios:
         # このシナリオでは貼り付けは実行されない
         # （実際のアプリケーションではコピー成功を確認してから貼り付けを呼ぶ）
         mock_controller.press.assert_not_called()
-
-    def test_paste_availability_check_workflow(self):
-        """正常系: 貼り付け機能の利用可否確認ワークフロー"""
-        # Act
-        is_available = is_paste_available()
-
-        # Assert
-        assert is_available is True
-
-        # 利用可能な場合のみ実際の操作に進む
-        if is_available:
-            with patch('service.paste_backend._keyboard_controller'), \
-                 patch('service.paste_backend.pyperclip.paste', return_value="test"), \
-                 patch('service.paste_backend.time.sleep'):
-                result = safe_paste_text()
-                assert result is True
 
     @patch('service.paste_backend._keyboard_controller')
     @patch('service.paste_backend.pyperclip.paste')

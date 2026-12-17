@@ -1,6 +1,6 @@
 import logging
 import time
-from unittest.mock import Mock, mock_open, patch
+from unittest.mock import mock_open, patch
 
 import pytest
 
@@ -43,13 +43,6 @@ class TestProcessPunctuation:
         """正常系: 複数の句読点を含む"""
         result = process_punctuation("一つ目。二つ目、三つ目。最後、です。", False)
         assert result == "一つ目二つ目三つ目最後です"
-
-    def test_process_punctuation_none_text(self, caplog):
-        """異常系: Noneが渡された場合"""
-        caplog.set_level(logging.ERROR)
-        result = process_punctuation(None, False)  # type: ignore
-        assert result is None
-        assert "句読点処理中にタイプエラー" in caplog.text
 
     @pytest.mark.parametrize("use_punctuation,input_text,expected", [
         (True, "テスト。文字、起こし", "テスト。文字、起こし"),
@@ -173,15 +166,6 @@ class TestReplaceText:
     def test_replace_text_case_sensitive(self):
         """正常系: 大文字小文字の区別"""
         assert replace_text("testとTESTとTest", {"test": "試験"}) == "試験とTESTとTest"
-
-    def test_replace_text_exception_handling(self, caplog):
-        """異常系: 置換処理中の例外"""
-        caplog.set_level(logging.ERROR)
-        mock_replacements = Mock()
-        mock_replacements.items.side_effect = Exception("置換処理エラー")
-        result = replace_text("テストテキスト", mock_replacements)
-        assert result == "テストテキスト"
-        assert "テキスト置換中にエラーが発生" in caplog.text
 
     @pytest.mark.parametrize("text,replacements,expected", [
         ("", {}, ""),
