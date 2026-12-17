@@ -68,7 +68,9 @@ class TestSetupGeminiClient:
 
         result = setup_gemini_client()
 
-        mock_genai_client.assert_called_once_with(api_key='test-key')
+        mock_genai_client.assert_called_once_with(
+            api_key='test-key', http_options={'api_version': 'v1beta'}
+        )
         assert result.model == 'gemini-3.5-transcribe'
         assert result.mode == 'verbatim'
         assert result.custom_vocabulary == ()

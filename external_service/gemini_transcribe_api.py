@@ -19,6 +19,8 @@ SAMPLE_WIDTH_BYTES = 2
 MAX_CUSTOM_VOCABULARY = 1000
 RECOMMENDED_CUSTOM_VOCABULARY = 100
 
+GEMINI_API_VERSION = 'v1beta'
+
 # 音声編集で渡す source_text の上限 (UTF-8 のバイト数)
 MAX_SOURCE_TEXT_BYTES = 64 * 1024
 
@@ -76,7 +78,8 @@ def setup_gemini_client(config: Optional[AppConfig] = None) -> GeminiTranscribeC
     if not api_key:
         raise ValueError('GEMINI_API_KEYが未設定です')
 
-    genai_client = genai.Client(api_key=api_key)
+    # gemini-transcribe-1 は v1beta でのみ提供されるため API バージョンを明示する
+    genai_client = genai.Client(api_key=api_key, http_options={'api_version': GEMINI_API_VERSION})
 
     if config is None:
         return GeminiTranscribeClient(genai_client=genai_client, model=DEFAULT_GEMINI_MODEL)
