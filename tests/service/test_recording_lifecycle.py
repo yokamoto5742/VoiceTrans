@@ -30,7 +30,6 @@ def _make_lifecycle(config_dict: dict | None = None):
     audio_file_manager = Mock(spec=AudioFileManager)
     transcription_handler = Mock(spec=TranscriptionHandler)
     transcription_handler.is_processing.return_value = False
-    transcription_handler.use_punctuation = True
 
     clipboard_manager = Mock(spec=ClipboardManager)
     ui_processor = Mock(spec=UIQueueProcessor)
@@ -283,24 +282,6 @@ class TestRecordingLifecycleEditRecording:
 
         self.recorder.start_recording.assert_not_called()
         self.clipboard_manager.capture_selection.assert_not_called()
-
-
-class TestRecordingLifecycleUsePunctuation:
-    """use_punctuationプロパティのテストクラス"""
-
-    def test_use_punctuation_getter(self):
-        """正常系: getterが正常に動作"""
-        lifecycle, *_ = _make_lifecycle()
-        assert lifecycle.use_punctuation is True
-
-    def test_use_punctuation_setter(self):
-        """正常系: setterがTranscriptionHandlerも更新"""
-        lifecycle, _, _, _, th, *_ = _make_lifecycle()
-
-        lifecycle.use_punctuation = False
-
-        assert lifecycle.use_punctuation is False
-        assert th.use_punctuation is False
 
 
 class TestRecordingLifecycleHandleAudioFile:

@@ -46,7 +46,7 @@ class Application:
 
         transcription_handler = TranscriptionHandler(
             config, client, audio_file_manager, ui_processor,
-            config.use_punctuation, replacements
+            replacements
         )
 
         recording_lifecycle = RecordingLifecycle(

@@ -40,8 +40,6 @@ class RecordingLifecycle:
         self._update_record_button: Callable[[bool], None] = lambda *_: None
         self._update_status_label: Callable[[str], None] = lambda *_: None
 
-        self._use_punctuation = config.use_punctuation
-
         # 音声編集中だけ選択範囲の取得スレッドを持つ。None なら通常の録音
         self._selection_thread: Optional[threading.Thread] = None
         self._selected_text = ''
@@ -236,12 +234,3 @@ class RecordingLifecycle:
 
         except Exception as e:
             logging.error(f'クリーンアップ処理中にエラーが発生しました: {str(e)}')
-
-    @property
-    def use_punctuation(self) -> bool:
-        return self._use_punctuation
-
-    @use_punctuation.setter
-    def use_punctuation(self, value: bool) -> None:
-        self._use_punctuation = value
-        self.transcription_handler.use_punctuation = value

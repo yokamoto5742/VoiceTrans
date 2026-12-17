@@ -58,12 +58,11 @@ class VoiceInputManager:
         self.recording_lifecycle.toggle_recording()
 
     def toggle_punctuation(self) -> None:
-        use_punctuation = not self.recording_lifecycle.use_punctuation
-        self.recording_lifecycle.use_punctuation = use_punctuation
-        self.ui_components.update_punctuation_button(use_punctuation)
-        logging.info(f"現在句読点: {'あり' if use_punctuation else 'なし'}")
+        use_punctuation = not self.config.use_punctuation
         self.config.use_punctuation = use_punctuation
         save_config(self.config.raw_config)
+        self.ui_components.update_punctuation_button(use_punctuation)
+        logging.info(f"現在句読点: {'あり' if use_punctuation else 'なし'}")
 
     def reload_replacements(self) -> None:
         """置換辞書の編集内容を再起動なしで反映する"""
@@ -71,10 +70,9 @@ class VoiceInputManager:
         logging.info('置換辞書を再読み込みしました')
 
     def change_mode(self, mode: str) -> None:
-        self.recording_lifecycle.transcription_handler.set_transcription_mode(mode)
-        logging.info(f'文字起こしモード: {mode}')
         self.config.gemini_mode = mode
         save_config(self.config.raw_config)
+        logging.info(f'文字起こしモード: {mode}')
 
     def close_application(self) -> None:
         if getattr(self, '_closed', False):

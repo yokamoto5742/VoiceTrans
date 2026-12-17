@@ -15,7 +15,8 @@ def _make_handler(
     if config_dict is None:
         config_dict = {
             'GEMINI': {'MODEL': 'gemini-3.5-transcribe', 'LANGUAGE_CODES': 'ja-JP'},
-            'PATHS': {'TEMP_DIR': '/test/temp'}
+            'PATHS': {'TEMP_DIR': '/test/temp'},
+            'FORMATTING': {'USE_PUNCTUATION': str(use_punctuation)},
         }
     config = dict_to_app_config(config_dict)
     client = Mock()
@@ -24,7 +25,7 @@ def _make_handler(
     ui_processor.is_ui_valid.return_value = True
     ui_processor.is_shutting_down = False
     handler = TranscriptionHandler(
-        config, client, audio_file_manager, ui_processor, use_punctuation, replacements or {}
+        config, client, audio_file_manager, ui_processor, replacements or {}
     )
     return handler, config, client, audio_file_manager, ui_processor
 
@@ -42,21 +43,14 @@ class TestTranscriptionHandlerInit:
 
     def test_init_success(self):
         """正常系: TranscriptionHandlerの正常初期化"""
-        handler, config, client, audio_file_manager, ui_processor = _make_handler(use_punctuation=True)
+        handler, config, client, audio_file_manager, ui_processor = _make_handler()
 
         assert handler.config == config
         assert handler.client == client
         assert handler.audio_file_manager == audio_file_manager
         assert handler.ui_processor == ui_processor
-        assert handler.use_punctuation is True
         assert handler.cancel_processing is False
         assert handler.processing_thread is None
-
-    def test_init_with_punctuation_false(self):
-        """正常系: 句読点処理なしで初期化"""
-        handler, *_ = _make_handler()
-
-        assert handler.use_punctuation is False
 
 
 class TestTranscriptionHandlerTranscribeFrames:
@@ -81,7 +75,7 @@ class TestTranscriptionHandlerTranscribeFrames:
         assert _wait_until_called(audio_file_manager.save_audio)
         audio_file_manager.save_audio.assert_called_once_with(frames, sample_rate)
         mock_transcribe_pcm.assert_called_once_with(
-            b'audio_data_1audio_data_2', sample_rate, handler.client, 1, None
+            b'audio_data_1audio_data_2', sample_rate, handler.client, 'verbatim', 1, None
         )
         mock_process_punct.assert_called_once_with("文字起こし結果", False)
         ui_processor.schedule_callback.assert_called_once_with(
@@ -99,7 +93,7 @@ class TestTranscriptionHandlerTranscribeFrames:
         )
 
         mock_transcribe_pcm.assert_called_once_with(
-            b'audio', 16000, handler.client, 1, "元の文章"
+            b'audio', 16000, handler.client, 'verbatim', 1, "元の文章"
         )
         ui_processor.schedule_callback.assert_called_once_with(
             self.mock_on_complete, "書き直した文章"
@@ -217,7 +211,7 @@ class TestTranscriptionHandlerTranscribeFile:
         handler.transcribe_file('/test/audio.wav', self.mock_on_complete, self.mock_on_error)
 
         mock_transcribe_audio.assert_called_once_with(
-            '/test/audio.wav', handler.client
+            '/test/audio.wav', handler.client, 'verbatim'
         )
         mock_process_punct.assert_called_once_with("文字起こし結果", False)
         ui_processor.schedule_callback.assert_called_once_with(self.mock_on_complete, "処理済み結果")
@@ -348,6 +342,14 @@ class TestTranscriptionHandlerTransformText:
         handler, *_ = _make_handler(use_punctuation=True, replacements={'？': '。'})
 
         assert handler.transform_text('これは検査ですか？') == 'これは検査ですか。'
+
+    def test_transform_follows_config_change(self):
+        """正常系: 句読点の設定を切り替えると次の整形から反映される"""
+        handler, config, *_ = _make_handler(use_punctuation=True)
+
+        config.use_punctuation = False
+
+        assert handler.transform_text('はい、そうです。') == 'はいそうです'
 
 
 class TestTranscriptionHandlerReloadReplacements:

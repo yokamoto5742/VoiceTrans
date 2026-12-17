@@ -27,14 +27,12 @@ class TranscriptionHandler:
             client: Any,
             audio_file_manager: AudioFileManager,
             ui_processor: UIQueueProcessor,
-            use_punctuation: bool,
             replacements: Dict[str, str]
     ):
         self.config = config
         self.client = client
         self.audio_file_manager = audio_file_manager
         self.ui_processor = ui_processor
-        self.use_punctuation = use_punctuation
         self.replacements = replacements
 
         self.cancel_processing = False
@@ -108,6 +106,7 @@ class TranscriptionHandler:
                 pcm_bytes,
                 sample_rate,
                 self.client,
+                self.config.gemini_mode,
                 self.config.audio_channels,
                 source_text,
             )
@@ -115,9 +114,7 @@ class TranscriptionHandler:
             if not transcription:
                 raise ValueError('音声ファイルの文字起こしに失敗しました')
 
-            logging.debug(f'テキスト整形開始: use_punctuation={self.use_punctuation}')
             transcription = self.transform_text(transcription)
-            logging.debug('テキスト整形完了')
 
             if self.cancel_processing:
                 logging.info('処理がキャンセルされました')
@@ -140,7 +137,7 @@ class TranscriptionHandler:
     ) -> None:
         """保存した音声ファイルを文字起こしし、結果を UI スレッドに返す"""
         try:
-            transcription = transcribe_audio(file_path, self.client)
+            transcription = transcribe_audio(file_path, self.client, self.config.gemini_mode)
             if not transcription:
                 raise ValueError('音声ファイルの処理に失敗しました')
             self.ui_processor.schedule_callback(on_complete, self.transform_text(transcription))
@@ -155,15 +152,11 @@ class TranscriptionHandler:
         句読点なし設定を打ち消さないようにする
         """
         replaced = replace_text(remove_ja_spaces(text), self.replacements)
-        return process_punctuation(replaced, self.use_punctuation)
+        return process_punctuation(replaced, self.config.use_punctuation)
 
     def reload_replacements(self) -> None:
         """置換辞書ファイルを再読み込みする"""
         self.replacements = load_replacements(self.config.replacements_file)
-
-    def set_transcription_mode(self, mode: str) -> None:
-        """APIクライアントの文字起こしモードを切り替える"""
-        self.client.mode = mode
 
     def wait_for_processing(self, timeout: float = 5.0) -> bool:
         """処理スレッドの完了を待機する。時間内に終われば True を返す"""

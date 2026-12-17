@@ -37,7 +37,6 @@ def make_client(
         model: str = 'gemini-3.5-transcribe',
         language_codes: tuple[str, ...] = ('ja-JP',),
         custom_vocabulary: tuple[str, ...] = (),
-        mode: str = 'verbatim',
 ) -> tuple[GeminiTranscribeClient, MagicMock]:
     """クライアントと interactions.create のモックを返す"""
     genai_client = MagicMock()
@@ -46,7 +45,6 @@ def make_client(
         model=model,
         language_codes=language_codes,
         custom_vocabulary=custom_vocabulary,
-        mode=mode,
     )
     return client, genai_client.interactions.create
 
@@ -72,7 +70,6 @@ class TestSetupGeminiClient:
             api_key='test-key', http_options={'api_version': 'v1beta'}
         )
         assert result.model == 'gemini-transcribe-1'
-        assert result.mode == 'verbatim'
         assert result.custom_vocabulary == ()
 
     @patch('external_service.gemini_transcribe_api._load_custom_vocabulary')
@@ -94,7 +91,6 @@ class TestSetupGeminiClient:
         result = setup_gemini_client(config)
 
         assert result.language_codes == ('ja-JP', 'en-US')
-        assert result.mode == 'smart'
         assert result.custom_vocabulary == ('心房細動',)
 
     @patch('external_service.gemini_transcribe_api.load_env_variables')
@@ -166,15 +162,15 @@ class TestBuildTranscriptionConfig:
         """正常系: 言語・語彙が空ならキーごと省略する"""
         client, _ = make_client(language_codes=(), custom_vocabulary=())
 
-        assert _build_transcription_config(client) == {'mode': 'verbatim'}
+        assert _build_transcription_config(client, 'verbatim') == {'mode': 'verbatim'}
 
     def test_smart_includes_all_fields(self):
         """正常系: smartモードで言語とカスタム語彙を含める"""
         client, _ = make_client(
-            language_codes=('ja-JP', 'en-US'), custom_vocabulary=('心房細動',), mode='smart'
+            language_codes=('ja-JP', 'en-US'), custom_vocabulary=('心房細動',)
         )
 
-        assert _build_transcription_config(client) == {
+        assert _build_transcription_config(client, 'smart') == {
             'mode': 'smart',
             'language_codes': ['ja-JP', 'en-US'],
             'custom_vocabulary': ['心房細動'],
@@ -182,17 +178,17 @@ class TestBuildTranscriptionConfig:
 
     def test_source_text_uses_smart_mode_object(self):
         """正常系: 選択範囲があれば設定のモードに関係なくsmartのsource_text付きにする"""
-        client, _ = make_client(language_codes=(), mode='verbatim')
+        client, _ = make_client(language_codes=())
 
-        assert _build_transcription_config(client, '元の文章') == {
+        assert _build_transcription_config(client, 'verbatim', '元の文章') == {
             'mode': {'type': 'smart', 'source_text': '元の文章'},
         }
 
     def test_empty_source_text_uses_plain_smart(self):
         """正常系: 選択範囲が空なら通常のsmartで口述する"""
-        client, _ = make_client(language_codes=(), mode='verbatim')
+        client, _ = make_client(language_codes=())
 
-        assert _build_transcription_config(client, '') == {'mode': 'smart'}
+        assert _build_transcription_config(client, 'verbatim', '') == {'mode': 'smart'}
 
 
 class TestIsSourceTextWithinLimit:
@@ -254,14 +250,14 @@ class TestTranscribePcm:
         """異常系: 音声データが空ならNoneを返す"""
         client, _ = make_client()
 
-        assert transcribe_pcm(b'', 16000, client) is None
+        assert transcribe_pcm(b'', 16000, client, 'verbatim') is None
 
     def test_sends_wav_with_transcription_config(self):
         """正常系: WAVに変換しtranscription_config付きでインライン送信する"""
         client, create = make_client(custom_vocabulary=('心房細動',))
         set_output_text(create, 'おはようございます')
 
-        result = transcribe_pcm(PCM_SAMPLE, 16000, client, 1)
+        result = transcribe_pcm(PCM_SAMPLE, 16000, client, 'verbatim', 1)
 
         assert result == 'おはようございます'
         kwargs = create.call_args.kwargs
@@ -282,7 +278,7 @@ class TestTranscribePcm:
         client, create = make_client()
         set_output_text(create, '書き直した文章')
 
-        result = transcribe_pcm(PCM_SAMPLE, 16000, client, 1, '元の文章')
+        result = transcribe_pcm(PCM_SAMPLE, 16000, client, 'verbatim', 1, '元の文章')
 
         assert result == '書き直した文章'
         transcription_config = create.call_args.kwargs['generation_config']['transcription_config']
@@ -293,21 +289,21 @@ class TestTranscribePcm:
         client, create = make_client()
         set_output_text(create, '')
 
-        assert transcribe_pcm(PCM_SAMPLE, 16000, client) == ''
+        assert transcribe_pcm(PCM_SAMPLE, 16000, client, 'verbatim') == ''
 
     def test_none_output_text_returns_empty_string(self):
         """正常系: output_textがNoneでも空文字として扱う"""
         client, create = make_client()
         set_output_text(create, None)
 
-        assert transcribe_pcm(PCM_SAMPLE, 16000, client) == ''
+        assert transcribe_pcm(PCM_SAMPLE, 16000, client, 'verbatim') == ''
 
     def test_api_error_returns_none(self):
         """異常系: API例外時はNoneを返す"""
         client, create = make_client()
         create.side_effect = RuntimeError('API失敗')
 
-        assert transcribe_pcm(PCM_SAMPLE, 16000, client) is None
+        assert transcribe_pcm(PCM_SAMPLE, 16000, client, 'verbatim') is None
 
 
 class TestTranscribeAudio:
@@ -323,7 +319,7 @@ class TestTranscribeAudio:
         """異常系: 検証に失敗したファイルはNoneを返す"""
         client, _ = make_client()
 
-        assert transcribe_audio(str(tmp_path / 'none.wav'), client) is None
+        assert transcribe_audio(str(tmp_path / 'none.wav'), client, 'verbatim') is None
 
     def test_transcribes_saved_file(self, tmp_path):
         """正常系: 保存済みWAVを読み込んで文字起こしする"""
@@ -332,7 +328,7 @@ class TestTranscribeAudio:
         client, create = make_client()
         set_output_text(create, 'テストです')
 
-        assert transcribe_audio(str(path), client) == 'テストです'
+        assert transcribe_audio(str(path), client, 'verbatim') == 'テストです'
 
     def test_broken_wav_returns_none(self, tmp_path):
         """異常系: WAVとして読めないファイルはNoneを返す"""
@@ -340,4 +336,4 @@ class TestTranscribeAudio:
         path.write_bytes(b'not a wav file')
         client, _ = make_client()
 
-        assert transcribe_audio(str(path), client) is None
+        assert transcribe_audio(str(path), client, 'verbatim') is None

@@ -9,7 +9,7 @@ from typing import Optional
 from google import genai
 from google.genai import errors as genai_errors
 
-from utils.app_config import DEFAULT_GEMINI_MODE, DEFAULT_GEMINI_MODEL, AppConfig
+from utils.app_config import DEFAULT_GEMINI_MODEL, AppConfig
 from utils.env_loader import load_env_variables
 
 # 録音は pyaudio.paInt16 固定のため 16bit = 2バイト
@@ -31,7 +31,6 @@ class GeminiTranscribeClient:
     model: str
     language_codes: tuple[str, ...] = field(default_factory=tuple)
     custom_vocabulary: tuple[str, ...] = field(default_factory=tuple)
-    mode: str = DEFAULT_GEMINI_MODE
 
 
 def _load_custom_vocabulary(file_path: str) -> tuple[str, ...]:
@@ -89,7 +88,6 @@ def setup_gemini_client(config: Optional[AppConfig] = None) -> GeminiTranscribeC
         model=config.gemini_model,
         language_codes=tuple(config.gemini_language_codes),
         custom_vocabulary=_load_custom_vocabulary(config.gemini_custom_vocabulary_file),
-        mode=config.gemini_mode,
     )
 
 
@@ -110,10 +108,10 @@ def is_source_text_within_limit(source_text: str) -> bool:
     return len(source_text.encode('utf-8')) <= MAX_SOURCE_TEXT_BYTES
 
 
-def _build_mode(client: GeminiTranscribeClient, source_text: Optional[str]) -> str | dict:
+def _build_mode(mode: str, source_text: Optional[str]) -> str | dict:
     """source_text が None なら設定のモード、それ以外は音声編集用の smart モードを返す"""
     if source_text is None:
-        return client.mode
+        return mode
     if not source_text:
         return 'smart'
     return {'type': 'smart', 'source_text': source_text}
@@ -121,10 +119,11 @@ def _build_mode(client: GeminiTranscribeClient, source_text: Optional[str]) -> s
 
 def _build_transcription_config(
         client: GeminiTranscribeClient,
+        mode: str,
         source_text: Optional[str] = None,
 ) -> dict:
     """transcription_config を組み立てる。未設定項目はキーごと省略する"""
-    transcription_config: dict = {'mode': _build_mode(client, source_text)}
+    transcription_config: dict = {'mode': _build_mode(mode, source_text)}
     if client.language_codes:
         transcription_config['language_codes'] = list(client.language_codes)
     if client.custom_vocabulary:
@@ -146,11 +145,12 @@ def pcm_to_wav(audio_bytes: bytes, sample_rate: int, channels: int) -> bytes:
 def _transcribe_wav(
         wav_bytes: bytes,
         client: GeminiTranscribeClient,
+        mode: str,
         source_text: Optional[str] = None,
 ) -> Optional[str]:
     """WAVバイト列をインライン送信して文字起こしする"""
     try:
-        mode_label = client.mode if source_text is None else 'smart(音声編集)'
+        mode_label = mode if source_text is None else 'smart(音声編集)'
         logging.info(f'文字起こしリクエスト送信: {len(wav_bytes)} bytes (mode={mode_label})')
         interaction = client.genai_client.interactions.create(
             model=client.model,
@@ -162,7 +162,7 @@ def _transcribe_wav(
                 }
             ],
             generation_config={
-                'transcription_config': _build_transcription_config(client, source_text),
+                'transcription_config': _build_transcription_config(client, mode, source_text),
             },
             store=False,
         )
@@ -192,6 +192,7 @@ def transcribe_pcm(
         audio_bytes: bytes,
         sample_rate: int,
         client: GeminiTranscribeClient,
+        mode: str,
         channels: int = 1,
         source_text: Optional[str] = None,
 ) -> Optional[str]:
@@ -206,7 +207,7 @@ def transcribe_pcm(
         logging.error(f'WAV変換エラー: {str(e)}')
         return None
 
-    return _transcribe_wav(wav_bytes, client, source_text)
+    return _transcribe_wav(wav_bytes, client, mode, source_text)
 
 
 def _read_pcm_from_wav(file_path: str) -> tuple[bytes, int, int]:
@@ -219,7 +220,8 @@ def _read_pcm_from_wav(file_path: str) -> tuple[bytes, int, int]:
 
 def transcribe_audio(
         audio_file_path: str,
-        client: GeminiTranscribeClient
+        client: GeminiTranscribeClient,
+        mode: str
 ) -> Optional[str]:
     """保存済み音声ファイルを読み込んで文字起こしする"""
     is_valid, error_msg = validate_audio_file(audio_file_path)
@@ -240,4 +242,4 @@ def transcribe_audio(
         logging.error(f'音声ファイル読込エラー: {str(e)}')
         return None
 
-    return transcribe_pcm(pcm, sample_rate, client, channels)
+    return transcribe_pcm(pcm, sample_rate, client, mode, channels)

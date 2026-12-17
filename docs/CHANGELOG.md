@@ -7,6 +7,13 @@
 
 ## [Unreleased]
 
+## [1.1.9] - 2026-12-17
+
+### 変更
+- 句読点の設定を `AppConfig`、`RecordingLifecycle`、`TranscriptionHandler` の3か所で同期するのをやめ、`TranscriptionHandler.transform_text` が設定を直接読むようにした。`RecordingLifecycle.use_punctuation` と `TranscriptionHandler` の `use_punctuation` 引数を削除した
+- 文字起こしモードの二重管理をやめ、設定のモードを `transcribe_pcm` と `transcribe_audio` に引数で渡すようにした。`GeminiTranscribeClient.mode` と `set_transcription_mode` を削除した
+- 画面から見た動作は変わらない
+
 ## [1.1.8] - 2026-12-17
 
 ### 変更
