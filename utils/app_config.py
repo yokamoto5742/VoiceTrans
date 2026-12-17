@@ -8,7 +8,7 @@ from utils.config_manager import get_config_value
 # 文字起こしモードの選択肢
 GEMINI_MODES = ('verbatim', 'smart')
 DEFAULT_GEMINI_MODE = GEMINI_MODES[0]
-DEFAULT_GEMINI_MODEL = 'gemini-3.5-transcribe'
+DEFAULT_GEMINI_MODEL = 'gemini-transcribe-1'
 
 
 class AppConfig:

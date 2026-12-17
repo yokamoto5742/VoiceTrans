@@ -7,6 +7,11 @@
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-17
+
+### 修正
+- `config.ini` に `[GEMINI]` の `model` がない場合に、存在しない旧モデル名 `gemini-3.5-transcribe` が使われる問題を修正した。既定のモデルを `gemini-transcribe-1` に変更した
+
 ## [1.1.1] - 2026-12-17
 
 ### 修正
