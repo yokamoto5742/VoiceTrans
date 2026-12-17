@@ -58,6 +58,7 @@ def _wire_callbacks(lifecycle: RecordingLifecycle):
     update_record_button = Mock()
     update_status_label = Mock()
     lifecycle.wire_ui_callbacks(update_record_button, update_status_label)
+    update_status_label.reset_mock()
     return update_record_button, update_status_label
 
 
@@ -78,12 +79,51 @@ class TestRecordingLifecycleInit:
         afm.cleanup_temp_files.assert_called_once()
 
     def test_wire_ui_callbacks(self):
-        """正常系: UIコールバックの接続"""
+        """正常系: UIコールバックを接続し、ステータスを待機中の表示にする"""
         lifecycle, *_ = _make_lifecycle()
-        update_btn, update_label = _wire_callbacks(lifecycle)
+        update_btn = Mock()
+        update_label = Mock()
 
-        assert lifecycle._ui_callbacks['update_record_button'] == update_btn
-        assert lifecycle._ui_callbacks['update_status_label'] == update_label
+        lifecycle.wire_ui_callbacks(update_btn, update_label)
+
+        assert lifecycle._update_record_button == update_btn
+        assert lifecycle._update_status_label == update_label
+        update_label.assert_called_once_with('Pauseキーで音声入力開始/停止')
+
+    def test_callbacks_before_wiring_do_nothing(self):
+        """正常系: UI接続前に呼ばれても例外にならない"""
+        lifecycle, *_ = _make_lifecycle()
+
+        lifecycle._reset_status()
+        lifecycle._update_record_button(True)
+
+
+class TestRecordingLifecycleHandleError:
+    """_handle_error()のテストクラス"""
+
+    def setup_method(self):
+        (self.lifecycle, _, self.recorder, _, _, _, self.ui) = _make_lifecycle()
+        self.update_btn, self.update_label = _wire_callbacks(self.lifecycle)
+
+    def test_handle_error_notifies_and_resets(self):
+        """正常系: 録音を止め、通知してUIを待機状態に戻す"""
+        self.recorder.is_recording = True
+
+        self.lifecycle._handle_error('エラー内容')
+
+        self.recorder.stop_recording.assert_called_once()
+        self.lifecycle.show_notification.assert_called_once_with('エラー', 'エラー内容')  # type: ignore[attr-defined]
+        self.update_label.assert_called_once_with('Pauseキーで音声入力開始/停止')
+        self.update_btn.assert_called_once_with(False)
+
+    def test_handle_error_skips_ui_when_invalid(self):
+        """異常系: UIが無効ならログだけ出す"""
+        self.ui.is_ui_valid.return_value = False
+
+        self.lifecycle._handle_error('エラー内容')
+
+        self.lifecycle.show_notification.assert_not_called()  # type: ignore[attr-defined]
+        self.update_btn.assert_not_called()
 
 
 class TestRecordingLifecycleToggleRecording:
@@ -183,7 +223,7 @@ class TestRecordingLifecycleStopRecording:
         """異常系: 録音停止時のエラー"""
         self.recorder.stop_recording.side_effect = Exception("recorder error")
 
-        with patch.object(self.lifecycle, '_safe_error_handler') as mock_handler:
+        with patch.object(self.lifecycle, '_handle_error') as mock_handler:
             self.lifecycle._stop_recording_process()
             mock_handler.assert_called_once()
 

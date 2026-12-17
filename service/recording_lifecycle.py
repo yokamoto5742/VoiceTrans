@@ -3,7 +3,7 @@ import os
 import threading
 import time
 import tkinter as tk
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Optional
 
 from app.ui_queue_processor import UIQueueProcessor
 from service.audio_file_manager import AudioFileManager
@@ -37,7 +37,9 @@ class RecordingLifecycle:
         self.ui_processor = ui_processor
         self.show_notification = notification_callback
 
-        self._ui_callbacks: Dict[str, Callable] = {}
+        # wire_ui_callbacks で UI に接続するまでは何もしない
+        self._update_record_button: Callable[[bool], None] = lambda *_: None
+        self._update_status_label: Callable[[str], None] = lambda *_: None
 
         self._use_punctuation = config.use_punctuation
 
@@ -56,38 +58,28 @@ class RecordingLifecycle:
 
     def wire_ui_callbacks(
             self,
-            update_record_button: Callable[[bool], Any],
-            update_status_label: Callable[[str], Any]
+            update_record_button: Callable[[bool], None],
+            update_status_label: Callable[[str], None]
     ) -> None:
         """UIコンポーネント生成後にコールバックを接続する"""
-        self._ui_callbacks = {
-            'update_record_button': update_record_button,
-            'update_status_label': update_status_label,
-        }
+        self._update_record_button = update_record_button
+        self._update_status_label = update_status_label
+        self._reset_status()
+
+    def _reset_status(self) -> None:
+        """ステータスを待機中の表示に戻す"""
+        self._update_status_label(f'{self.config.toggle_recording_key}キーで音声入力開始/停止')
 
     def _handle_error(self, error_msg: str) -> None:
-        """エラーを処理してUIに反映する"""
-        try:
-            if self.ui_processor.is_ui_valid():
-                self.show_notification('エラー', error_msg)
-                self._ui_callbacks['update_status_label'](
-                    f'{self.config.toggle_recording_key}キーで音声入力開始/停止'
-                )
-                self._ui_callbacks['update_record_button'](False)
-                if self.recorder.is_recording:
-                    self.recorder.stop_recording()
-        except Exception as e:
-            logging.error(f'エラーハンドリング中にエラー: {str(e)}')
-
-    def _safe_error_handler(self, error_msg: str) -> None:
-        """スレッドセーフなエラーハンドラ"""
-        try:
-            if self.ui_processor.is_ui_valid():
-                self._handle_error(error_msg)
-            else:
-                logging.error(f'UI無効時のエラー: {error_msg}')
-        except Exception as e:
-            logging.error(f'エラーハンドリング中にエラー: {str(e)}')
+        """エラーを記録し、UIが有効なら通知して待機状態に戻す"""
+        logging.error(error_msg)
+        if not self.ui_processor.is_ui_valid():
+            return
+        if self.recorder.is_recording:
+            self.recorder.stop_recording()
+        self.show_notification('エラー', error_msg)
+        self._reset_status()
+        self._update_record_button(False)
 
     def toggle_recording(self) -> None:
         """録音の開始と停止を切り替える"""
@@ -111,7 +103,7 @@ class RecordingLifecycle:
             logging.warning(f'音声編集の開始をスキップ: {e}')
             return
 
-        self._ui_callbacks['update_status_label'](
+        self._update_status_label(
             f'音声編集中... ({self.config.edit_selection_key}キーで停止)'
         )
         # 録音の開始を待たせないよう、選択範囲は録音と並行して取得する
@@ -145,8 +137,8 @@ class RecordingLifecycle:
         self._selected_text = ''
         self.transcription_handler.reset_cancel()
         self.recorder.start_recording()
-        self._ui_callbacks['update_record_button'](True)
-        self._ui_callbacks['update_status_label'](
+        self._update_record_button(True)
+        self._update_status_label(
             f'音声入力中... ({self.config.toggle_recording_key}キーで停止)'
         )
 
@@ -159,9 +151,8 @@ class RecordingLifecycle:
         try:
             self.recorder.record()
         except Exception as e:
-            logging.error(f'録音中にエラーが発生しました: {str(e)}')
             try:
-                self.master.after(0, self._safe_error_handler,
+                self.master.after(0, self._handle_error,
                                   f'録音中にエラーが発生しました: {str(e)}')
             except Exception:
                 pass
@@ -171,7 +162,7 @@ class RecordingLifecycle:
             self.recording_timer.cancel()
             self._stop_recording_process()
         except Exception as e:
-            self._safe_error_handler(f'録音の停止中にエラーが発生しました: {str(e)}')
+            self._handle_error(f'録音の停止中にエラーが発生しました: {str(e)}')
 
     def _stop_recording_process(self) -> None:
         """録音停止後の文字起こし処理を開始する"""
@@ -180,12 +171,12 @@ class RecordingLifecycle:
             logging.info('音声データを取得しました')
             source_text = self._take_selected_text()
 
-            self._ui_callbacks['update_record_button'](False)
-            self._ui_callbacks['update_status_label']('テキスト出力中...')
+            self._update_record_button(False)
+            self._update_status_label('テキスト出力中...')
 
             self.transcription_handler.processing_thread = threading.Thread(
                 target=self.transcription_handler.transcribe_frames,
-                args=(frames, sample_rate, self._safe_ui_update, self._safe_error_handler,
+                args=(frames, sample_rate, self._safe_ui_update, self._handle_error,
                       source_text),
                 daemon=True
             )
@@ -198,20 +189,17 @@ class RecordingLifecycle:
                     self.transcription_handler.processing_thread
                 )
         except Exception as e:
-            logging.error(f'録音停止処理中にエラー: {str(e)}')
-            self._safe_error_handler(f'録音停止処理中にエラー: {str(e)}')
+            self._handle_error(f'録音停止処理中にエラー: {str(e)}')
 
     def _check_process_thread(self, thread: threading.Thread) -> None:
         """処理スレッドの完了を監視し完了後にステータスを更新する"""
         try:
             if not thread.is_alive():
-                self._ui_callbacks['update_status_label'](
-                    f'{self.config.toggle_recording_key}キーで音声入力開始/停止'
-                )
+                self._reset_status()
                 self.transcription_handler.processing_thread = None
                 return
 
-            self._ui_callbacks['update_status_label']('テキスト出力中...')
+            self._update_status_label('テキスト出力中...')
             if self.ui_processor.is_ui_valid():
                 self.master.after(100, self._check_process_thread, thread)
         except Exception as e:
@@ -225,7 +213,7 @@ class RecordingLifecycle:
                 self.show_notification('エラー', '音声ファイルが見つかりません')
                 return
 
-            self._ui_callbacks['update_status_label']('音声ファイル処理中...')
+            self._update_status_label('音声ファイル処理中...')
 
             self.transcription_handler.handle_audio_file(
                 file_path,
@@ -235,9 +223,7 @@ class RecordingLifecycle:
         except Exception as e:
             self.show_notification('エラー', str(e))
         finally:
-            self._ui_callbacks['update_status_label'](
-                f'{self.config.toggle_recording_key}キーで音声入力開始/停止'
-            )
+            self._reset_status()
 
     def _safe_ui_update(self, text: str) -> None:
         """文字起こし完了後にクリップボードコピーとペーストを実行する"""

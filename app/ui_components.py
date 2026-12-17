@@ -3,7 +3,7 @@ import logging
 import os
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-from typing import Callable, Dict, Optional
+from typing import Callable, Optional
 
 from app.replacements_editor import ReplacementsEditor
 from utils.app_config import GEMINI_MODES, AppConfig
@@ -14,14 +14,18 @@ class UIComponents:
             self,
             master: tk.Tk,
             config: AppConfig,
-            callbacks: Dict[str, Callable]
+            *,
+            toggle_recording: Callable[[], None],
+            toggle_punctuation: Callable[[], None],
+            change_mode: Callable[[str], None],
+            reload_replacements: Callable[[], None]
     ):
         self.master = master
         self.config = config
-        self._toggle_recording = callbacks.get('toggle_recording', lambda: None)
-        self._toggle_punctuation = callbacks.get('toggle_punctuation', lambda: None)
-        self._change_mode = callbacks.get('change_mode', lambda mode: None)
-        self._reload_replacements = callbacks.get('reload_replacements', lambda: None)
+        self._toggle_recording = toggle_recording
+        self._toggle_punctuation = toggle_punctuation
+        self._change_mode = change_mode
+        self._reload_replacements = reload_replacements
         self.mode_var = tk.StringVar(master=master, value=config.gemini_mode)
         self.mode_combobox: Optional[ttk.Combobox] = None
         self.status_label: Optional[tk.Label] = None
@@ -111,19 +115,8 @@ class UIComponents:
         )
         self.close_button.pack(pady=5)
 
-        self.status_label = tk.Label(
-            self.master,
-            text=f'{self.config.toggle_recording_key}キーで音声入力開始/停止'
-        )
+        self.status_label = tk.Label(self.master)
         self.status_label.pack(pady=10)
-
-    def update_callbacks(self, callbacks: Dict[str, Callable]) -> None:
-        self._toggle_recording = callbacks.get('toggle_recording', self._toggle_recording)
-        self._toggle_punctuation = callbacks.get('toggle_punctuation', self._toggle_punctuation)
-        self._change_mode = callbacks.get('change_mode', self._change_mode)
-        self._reload_replacements = callbacks.get(
-            'reload_replacements', self._reload_replacements
-        )
 
     def _on_mode_selected(self, event: tk.Event) -> None:
         self._change_mode(self.mode_var.get())

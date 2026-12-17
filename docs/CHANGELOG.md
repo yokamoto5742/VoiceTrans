@@ -7,6 +7,15 @@
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-17
+
+### 変更
+- `UIComponents` へのコールバックを、文字列キーの辞書ではなく名前付き引数で渡すようにした。使われなくなった `update_callbacks` を削除し、`RecordingLifecycle` の `_ui_callbacks` 辞書も個別の属性に置き換えた
+- 待機中のステータス文言の設定を `RecordingLifecycle` の `_reset_status` にまとめた
+- `_safe_error_handler` と `_handle_error` に分かれていた2段のエラーハンドラを1つに統合した
+- `KeyboardHandler` にあった同じ形のハンドラ5つを、汎用の `_schedule` にまとめた
+- 画面から見た動作は変わらない
+
 ## [1.1.4] - 2026-12-17
 
 ### 変更

@@ -18,11 +18,11 @@ class KeyboardHandler:
             self,
             master: tk.Tk,
             config: AppConfig,
-            toggle_recording_callback: Callable,
-            toggle_punctuation_callback: Callable,
-            reload_audio_callback: Callable,
-            close_application_callback: Callable,
-            edit_selection_callback: Callable,
+            toggle_recording_callback: Callable[[], None],
+            toggle_punctuation_callback: Callable[[], None],
+            reload_audio_callback: Callable[[], None],
+            close_application_callback: Callable[[], None],
+            edit_selection_callback: Callable[[], None],
     ):
         self.master = master
         self.config = config
@@ -35,19 +35,19 @@ class KeyboardHandler:
         self.setup_keyboard_listeners()
 
     def setup_keyboard_listeners(self) -> None:
-        bindings: List[Tuple[str, Callable]] = [
-            (self.config.toggle_recording_key, self._handle_toggle_recording_key),
-            (self.config.exit_app_key, self._handle_exit_key),
-            (self.config.toggle_punctuation_key, self._handle_toggle_punctuation_key),
-            (self.config.reload_audio_key, self._handle_reload_audio_key),
-            (self.config.edit_selection_key, self._handle_edit_selection_key),
+        bindings: List[Tuple[str, Callable[[], None]]] = [
+            (self.config.toggle_recording_key, self._toggle_recording),
+            (self.config.exit_app_key, self._close_application),
+            (self.config.toggle_punctuation_key, self._toggle_punctuation),
+            (self.config.reload_audio_key, self._reload_audio),
+            (self.config.edit_selection_key, self._edit_selection),
         ]
-        hotkeys: Dict[str, Callable] = {}
-        for key, handler in bindings:
+        hotkeys: Dict[str, Callable[[], None]] = {}
+        for key, callback in bindings:
             if not key:
                 continue
             try:
-                hotkeys[_to_pynput_hotkey(key)] = handler
+                hotkeys[_to_pynput_hotkey(key)] = self._schedule(callback)
             except Exception as e:
                 logging.error(f"キーバインド変換エラー ({key}): {e}")
 
@@ -61,35 +61,14 @@ class KeyboardHandler:
         except Exception as e:
             logging.error(f"キーボードリスナーの起動に失敗しました: {e}")
 
-    def _handle_toggle_recording_key(self) -> None:
-        try:
-            self.master.after(0, self._toggle_recording)
-        except Exception as e:
-            logging.error(f"録音トグルキー処理中にエラー: {e}")
-
-    def _handle_exit_key(self) -> None:
-        try:
-            self.master.after(0, self._close_application)
-        except Exception as e:
-            logging.error(f"終了キー処理中にエラー: {e}")
-
-    def _handle_toggle_punctuation_key(self) -> None:
-        try:
-            self.master.after(0, self._toggle_punctuation)
-        except Exception as e:
-            logging.error(f"句読点トグルキー処理中にエラー: {e}")
-
-    def _handle_reload_audio_key(self) -> None:
-        try:
-            self.master.after(0, self._reload_audio)
-        except Exception as e:
-            logging.error(f"音声リロードキー処理中にエラー: {e}")
-
-    def _handle_edit_selection_key(self) -> None:
-        try:
-            self.master.after(0, self._edit_selection)
-        except Exception as e:
-            logging.error(f"音声編集キー処理中にエラー: {e}")
+    def _schedule(self, callback: Callable[[], None]) -> Callable[[], None]:
+        """pynput のスレッドから Tk のメインスレッドへ処理を渡すハンドラを返す"""
+        def handler() -> None:
+            try:
+                self.master.after(0, callback)
+            except Exception as e:
+                logging.error(f"ホットキー処理中にエラー: {e}")
+        return handler
 
     def cleanup(self) -> None:
         try:
