@@ -14,11 +14,11 @@
     ],
     "deny": [
       "Bash(git reset:*)",
-      "Read(.env.*)",
+      "Read(.env)",
       "Read(id_rsa)",
       "Read(id_ed25519)",
       "Read(docs/LICENSE*)",
-      "Edit(.env*)",
+      "Edit(.env)",
       "Edit(docs/LICENSE*)",
       "Edit(**/secrets/**)",
       "Bash(curl:*)",
