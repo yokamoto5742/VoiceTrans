@@ -4,7 +4,11 @@ import traceback
 from typing import Any, Callable, Dict, List, Optional
 
 from app.ui_queue_processor import UIQueueProcessor
-from external_service.gemini_transcribe_api import transcribe_audio, transcribe_pcm
+from external_service.gemini_transcribe_api import (
+    is_source_text_within_limit,
+    transcribe_audio,
+    transcribe_pcm,
+)
 from service.audio_file_manager import AudioFileManager
 from service.text_transformer import (
     load_replacements,
@@ -43,15 +47,19 @@ class TranscriptionHandler:
             frames: List[bytes],
             sample_rate: int,
             on_complete: Callable[[str], None],
-            on_error: Callable[[str], None]
+            on_error: Callable[[str], None],
+            source_text: Optional[str] = None
     ) -> None:
-        """音声フレームを文字起こし処理"""
+        """音声フレームを文字起こし処理する。source_text を渡すとその文章を音声で書き直す"""
         try:
             logging.info('音声フレーム処理開始')
 
             if self.cancel_processing:
                 logging.info('処理がキャンセルされました')
                 return
+
+            if source_text is not None and not is_source_text_within_limit(source_text):
+                raise ValueError('選択範囲が長すぎます。64KB以内で選択してください')
 
             pcm_bytes = b''.join(frames)
 
@@ -70,6 +78,7 @@ class TranscriptionHandler:
                 self.config,
                 self.client,
                 self.config.audio_channels,
+                source_text,
             )
 
             if not transcription:

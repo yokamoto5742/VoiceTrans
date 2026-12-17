@@ -5,10 +5,41 @@ from unittest.mock import patch
 import pytest
 
 from service.paste_backend import (
+    copy_selected_text,
     safe_clipboard_copy,
     safe_paste_text,
     is_paste_available
 )
+
+
+class TestCopySelectedText:
+    """選択範囲取得のテストクラス"""
+
+    @patch('service.paste_backend._keyboard_controller')
+    @patch('service.paste_backend.pyperclip.paste')
+    @patch('service.paste_backend.pyperclip.copy')
+    def test_returns_selected_text(self, mock_copy, mock_paste, mock_controller):
+        """正常系: クリップボードを空にしてからCtrl+Cで選択範囲を取得する"""
+        mock_paste.side_effect = ['', '選択した文章']
+
+        with patch('service.paste_backend.time.sleep'):
+            result = copy_selected_text()
+
+        assert result == '選択した文章'
+        mock_copy.assert_called_once_with('')
+        mock_controller.press.assert_called_once_with('c')
+
+    @patch('service.paste_backend._keyboard_controller')
+    @patch('service.paste_backend.pyperclip.paste', return_value='')
+    @patch('service.paste_backend.pyperclip.copy')
+    def test_returns_empty_when_nothing_selected(self, mock_copy, mock_paste, mock_controller):
+        """正常系: 選択がなくクリップボードが空のままなら空文字を返す"""
+        assert copy_selected_text(timeout=0.1) == ''
+
+    @patch('service.paste_backend.pyperclip.copy', side_effect=Exception('clipboard busy'))
+    def test_returns_empty_on_error(self, mock_copy):
+        """異常系: クリップボード操作に失敗したら空文字を返す"""
+        assert copy_selected_text() == ''
 
 
 class TestSafeClipboardCopy:

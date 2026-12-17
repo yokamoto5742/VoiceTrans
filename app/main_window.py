@@ -54,6 +54,7 @@ class VoiceInputManager:
             self.toggle_punctuation,
             self.ui_components.reload_latest_audio,
             self.close_application,
+            recording_lifecycle.toggle_edit_recording,
         )
 
         self.master.bind('<<LoadAudioFile>>', recording_lifecycle.handle_audio_file)

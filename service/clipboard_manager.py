@@ -4,7 +4,12 @@ import time
 
 import pyperclip
 
-from service.paste_backend import is_paste_available, safe_clipboard_copy, safe_paste_text
+from service.paste_backend import (
+    copy_selected_text,
+    is_paste_available,
+    safe_clipboard_copy,
+    safe_paste_text,
+)
 from utils.app_config import AppConfig
 
 
@@ -43,6 +48,11 @@ class ClipboardManager:
             name='Paste-Thread'
         )
         thread.start()
+
+    def capture_selection(self) -> str:
+        """アクティブウィンドウで選択中のテキストを取得する"""
+        with self._clipboard_lock:
+            return copy_selected_text()
 
     def _paste_in_thread(self, text: str) -> None:
         """バックグラウンドスレッドでクリップボードコピー→ペーストを実行"""

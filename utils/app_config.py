@@ -144,6 +144,10 @@ class AppConfig:
     def toggle_punctuation_key(self) -> str:
         return get_config_value(self._config, 'KEYS', 'TOGGLE_PUNCTUATION', 'f9')
 
+    @property
+    def edit_selection_key(self) -> str:
+        return get_config_value(self._config, 'KEYS', 'EDIT_SELECTION', 'scroll_lock')
+
     # --- RECORDING ---
     @property
     def auto_stop_timer(self) -> int:

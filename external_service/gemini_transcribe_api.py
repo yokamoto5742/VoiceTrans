@@ -19,6 +19,9 @@ SAMPLE_WIDTH_BYTES = 2
 MAX_CUSTOM_VOCABULARY = 1000
 RECOMMENDED_CUSTOM_VOCABULARY = 100
 
+# 音声編集で渡す source_text の上限 (UTF-8 のバイト数)
+MAX_SOURCE_TEXT_BYTES = 64 * 1024
+
 
 @dataclass
 class GeminiTranscribeClient:
@@ -100,9 +103,25 @@ def validate_audio_file(file_path: str) -> tuple[bool, Optional[str]]:
     return True, None
 
 
-def _build_transcription_config(client: GeminiTranscribeClient) -> dict:
+def is_source_text_within_limit(source_text: str) -> bool:
+    return len(source_text.encode('utf-8')) <= MAX_SOURCE_TEXT_BYTES
+
+
+def _build_mode(client: GeminiTranscribeClient, source_text: Optional[str]) -> str | dict:
+    """source_text が None なら設定のモード、それ以外は音声編集用の smart モードを返す"""
+    if source_text is None:
+        return client.mode
+    if not source_text:
+        return 'smart'
+    return {'type': 'smart', 'source_text': source_text}
+
+
+def _build_transcription_config(
+        client: GeminiTranscribeClient,
+        source_text: Optional[str] = None,
+) -> dict:
     """transcription_config を組み立てる。未設定項目はキーごと省略する"""
-    transcription_config: dict = {'mode': client.mode}
+    transcription_config: dict = {'mode': _build_mode(client, source_text)}
     if client.language_codes:
         transcription_config['language_codes'] = list(client.language_codes)
     if client.custom_vocabulary:
@@ -121,10 +140,15 @@ def _pcm_to_wav(audio_bytes: bytes, sample_rate: int, channels: int) -> bytes:
     return buffer.getvalue()
 
 
-def _transcribe_wav(wav_bytes: bytes, client: GeminiTranscribeClient) -> Optional[str]:
+def _transcribe_wav(
+        wav_bytes: bytes,
+        client: GeminiTranscribeClient,
+        source_text: Optional[str] = None,
+) -> Optional[str]:
     """WAVバイト列をインライン送信して文字起こしする"""
     try:
-        logging.info(f'文字起こしリクエスト送信: {len(wav_bytes)} bytes (mode={client.mode})')
+        mode_label = client.mode if source_text is None else 'smart(音声編集)'
+        logging.info(f'文字起こしリクエスト送信: {len(wav_bytes)} bytes (mode={mode_label})')
         interaction = client.genai_client.interactions.create(
             model=client.model,
             input=[
@@ -135,7 +159,7 @@ def _transcribe_wav(wav_bytes: bytes, client: GeminiTranscribeClient) -> Optiona
                 }
             ],
             generation_config={
-                'transcription_config': _build_transcription_config(client),
+                'transcription_config': _build_transcription_config(client, source_text),
             },
             store=False,
         )
@@ -167,8 +191,9 @@ def transcribe_pcm(
         config: AppConfig,
         client: GeminiTranscribeClient,
         channels: int = 1,
+        source_text: Optional[str] = None,
 ) -> Optional[str]:
-    """PCM(LINEAR16)のバイト列を文字起こしする"""
+    """PCM(LINEAR16)のバイト列を文字起こしする。source_text を渡すと音声編集になる"""
     if not audio_bytes:
         logging.warning('音声データが空です')
         return None
@@ -179,7 +204,7 @@ def transcribe_pcm(
         logging.error(f'WAV変換エラー: {str(e)}')
         return None
 
-    return _transcribe_wav(wav_bytes, client)
+    return _transcribe_wav(wav_bytes, client, source_text)
 
 
 def _read_pcm_from_wav(file_path: str) -> tuple[bytes, int, int]:

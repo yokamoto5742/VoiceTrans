@@ -7,10 +7,12 @@ import pytest
 from google import genai
 
 from external_service.gemini_transcribe_api import (
+    MAX_SOURCE_TEXT_BYTES,
     GeminiTranscribeClient,
     _build_transcription_config,
     _load_custom_vocabulary,
     _pcm_to_wav,
+    is_source_text_within_limit,
     setup_gemini_client,
     transcribe_audio,
     transcribe_pcm,
@@ -176,6 +178,29 @@ class TestBuildTranscriptionConfig:
             'custom_vocabulary': ['心房細動'],
         }
 
+    def test_source_text_uses_smart_mode_object(self):
+        """正常系: 選択範囲があれば設定のモードに関係なくsmartのsource_text付きにする"""
+        client, _ = make_client(language_codes=(), mode='verbatim')
+
+        assert _build_transcription_config(client, '元の文章') == {
+            'mode': {'type': 'smart', 'source_text': '元の文章'},
+        }
+
+    def test_empty_source_text_uses_plain_smart(self):
+        """正常系: 選択範囲が空なら通常のsmartで口述する"""
+        client, _ = make_client(language_codes=(), mode='verbatim')
+
+        assert _build_transcription_config(client, '') == {'mode': 'smart'}
+
+
+class TestIsSourceTextWithinLimit:
+
+    def test_limit_counts_utf8_bytes(self):
+        """境界値: UTF-8で64KiBちょうどは許可し、超えたら拒否する"""
+        assert is_source_text_within_limit('a' * MAX_SOURCE_TEXT_BYTES) is True
+        assert is_source_text_within_limit('a' * (MAX_SOURCE_TEXT_BYTES + 1)) is False
+        assert is_source_text_within_limit('あ' * 21846) is False
+
 
 class TestPcmToWav:
 
@@ -251,6 +276,18 @@ class TestTranscribePcm:
             'language_codes': ['ja-JP'],
             'custom_vocabulary': ['心房細動'],
         }
+
+    def test_sends_source_text_for_voice_editing(self):
+        """正常系: source_text を渡すと音声編集のリクエストになる"""
+        config = dict_to_app_config(BASE_CONFIG)
+        client, create = make_client()
+        set_output_text(create, '書き直した文章')
+
+        result = transcribe_pcm(PCM_SAMPLE, 16000, config, client, 1, '元の文章')
+
+        assert result == '書き直した文章'
+        transcription_config = create.call_args.kwargs['generation_config']['transcription_config']
+        assert transcription_config['mode'] == {'type': 'smart', 'source_text': '元の文章'}
 
     def test_empty_output_text_returns_empty_string(self):
         """正常系: 結果が空文字ならそのまま空文字を返す"""

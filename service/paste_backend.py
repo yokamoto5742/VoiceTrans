@@ -61,6 +61,31 @@ def safe_paste_text() -> bool:
         return False
 
 
+def copy_selected_text(timeout: float = 0.5) -> str:
+    """アクティブウィンドウの選択範囲を Ctrl+C でコピーして返す。選択がなければ空文字"""
+    try:
+        # 選択がないとクリップボードが変わらないため、先に空にして判定する
+        pyperclip.copy('')
+        with _keyboard_controller.pressed(Key.ctrl):
+            _keyboard_controller.press('c')
+            _keyboard_controller.release('c')
+
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            selected_text = pyperclip.paste()
+            if selected_text:
+                logger.info(f"選択範囲を取得しました: {len(selected_text)}文字")
+                return selected_text
+            time.sleep(0.05)
+
+        logger.info("選択範囲がありません")
+        return ''
+
+    except Exception as e:
+        logger.error(f"選択範囲の取得に失敗: {type(e).__name__}: {e}")
+        return ''
+
+
 def is_paste_available() -> bool:
     """貼り付け可能かどうかをチェック"""
     try:

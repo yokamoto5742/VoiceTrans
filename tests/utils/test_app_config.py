@@ -104,6 +104,7 @@ class TestAppConfigKeys:
         assert config.exit_app_key == 'esc'
         assert config.reload_audio_key == 'f8'
         assert config.toggle_punctuation_key == 'f9'
+        assert config.edit_selection_key == 'scroll_lock'
 
     def test_keys_custom(self):
         """正常系: カスタム値"""

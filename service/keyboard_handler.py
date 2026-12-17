@@ -22,10 +22,12 @@ class KeyboardHandler:
             toggle_punctuation_callback: Callable,
             reload_audio_callback: Callable,
             close_application_callback: Callable,
+            edit_selection_callback: Callable,
     ):
         self.master = master
         self.config = config
         self._toggle_recording = toggle_recording_callback
+        self._edit_selection = edit_selection_callback
         self._toggle_punctuation = toggle_punctuation_callback
         self._reload_audio = reload_audio_callback
         self._close_application = close_application_callback
@@ -38,6 +40,7 @@ class KeyboardHandler:
             (self.config.exit_app_key, self._handle_exit_key),
             (self.config.toggle_punctuation_key, self._handle_toggle_punctuation_key),
             (self.config.reload_audio_key, self._handle_reload_audio_key),
+            (self.config.edit_selection_key, self._handle_edit_selection_key),
         ]
         hotkeys: Dict[str, Callable] = {}
         for key, handler in bindings:
@@ -81,6 +84,12 @@ class KeyboardHandler:
             self.master.after(0, self._reload_audio)
         except Exception as e:
             logging.error(f"音声リロードキー処理中にエラー: {e}")
+
+    def _handle_edit_selection_key(self) -> None:
+        try:
+            self.master.after(0, self._edit_selection)
+        except Exception as e:
+            logging.error(f"音声編集キー処理中にエラー: {e}")
 
     def cleanup(self) -> None:
         try:

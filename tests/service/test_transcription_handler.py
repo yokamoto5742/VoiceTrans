@@ -81,12 +81,44 @@ class TestTranscriptionHandlerTranscribeFrames:
         assert _wait_until_called(audio_file_manager.save_audio)
         audio_file_manager.save_audio.assert_called_once_with(frames, sample_rate)
         mock_transcribe_pcm.assert_called_once_with(
-            b'audio_data_1audio_data_2', sample_rate, config, handler.client, 1
+            b'audio_data_1audio_data_2', sample_rate, config, handler.client, 1, None
         )
         mock_process_punct.assert_called_once_with("文字起こし結果", False)
         ui_processor.schedule_callback.assert_called_once_with(
             self.mock_on_complete, "文字起こし結果"
         )
+
+    @patch('service.transcription_handler.transcribe_pcm')
+    def test_transcribe_frames_passes_source_text(self, mock_transcribe_pcm):
+        """正常系: 音声編集では選択範囲をAPIに渡し、結果も整形する"""
+        handler, config, _, _, ui_processor = _make_handler()
+        mock_transcribe_pcm.return_value = "書き直した文章。"
+
+        handler.transcribe_frames(
+            [b'audio'], 16000, self.mock_on_complete, self.mock_on_error, "元の文章"
+        )
+
+        mock_transcribe_pcm.assert_called_once_with(
+            b'audio', 16000, config, handler.client, 1, "元の文章"
+        )
+        ui_processor.schedule_callback.assert_called_once_with(
+            self.mock_on_complete, "書き直した文章"
+        )
+
+    @patch('service.transcription_handler.transcribe_pcm')
+    def test_transcribe_frames_rejects_too_long_source_text(self, mock_transcribe_pcm):
+        """異常系: 64KBを超える選択範囲はAPIを呼ばずにエラーを通知する"""
+        handler, _, _, audio_file_manager, ui_processor = _make_handler()
+
+        handler.transcribe_frames(
+            [b'audio'], 16000, self.mock_on_complete, self.mock_on_error, 'あ' * 30000
+        )
+
+        mock_transcribe_pcm.assert_not_called()
+        audio_file_manager.save_audio.assert_not_called()
+        args = ui_processor.schedule_callback.call_args[0]
+        assert args[0] == self.mock_on_error
+        assert "選択範囲が長すぎます" in args[1]
 
     @patch('service.transcription_handler.transcribe_pcm')
     def test_transcribe_frames_save_failure_does_not_abort(self, mock_transcribe_pcm):

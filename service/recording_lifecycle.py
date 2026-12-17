@@ -3,7 +3,7 @@ import os
 import threading
 import time
 import tkinter as tk
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, Optional
 
 from app.ui_queue_processor import UIQueueProcessor
 from service.audio_file_manager import AudioFileManager
@@ -40,6 +40,10 @@ class RecordingLifecycle:
         self._ui_callbacks: Dict[str, Callable] = {}
 
         self._use_punctuation = config.use_punctuation
+
+        # 音声編集中だけ選択範囲の取得スレッドを持つ。None なら通常の録音
+        self._selection_thread: Optional[threading.Thread] = None
+        self._selected_text = ''
 
         self.recording_timer = RecordingTimer(
             master, config, ui_processor,
@@ -95,11 +99,50 @@ class RecordingLifecycle:
         else:
             self.stop_recording()
 
+    def toggle_edit_recording(self) -> None:
+        """選択範囲を音声で書き直す録音の開始と停止を切り替える"""
+        if self.recorder.is_recording:
+            self.stop_recording()
+            return
+
+        try:
+            self.start_recording()
+        except RuntimeError as e:
+            logging.warning(f'音声編集の開始をスキップ: {e}')
+            return
+
+        self._ui_callbacks['update_status_label'](
+            f'音声編集中... ({self.config.edit_selection_key}キーで停止)'
+        )
+        # 録音の開始を待たせないよう、選択範囲は録音と並行して取得する
+        self._selection_thread = threading.Thread(
+            target=self._capture_selection,
+            daemon=True,
+            name='CaptureSelection-Thread'
+        )
+        self._selection_thread.start()
+
+    def _capture_selection(self) -> None:
+        self._selected_text = self.clipboard_manager.capture_selection()
+
+    def _take_selected_text(self) -> Optional[str]:
+        """音声編集なら取得した選択範囲を返す。通常の録音なら None を返す"""
+        if self._selection_thread is None:
+            return None
+
+        self._selection_thread.join(timeout=1.0)
+        selected_text = self._selected_text
+        self._selection_thread = None
+        self._selected_text = ''
+        return selected_text
+
     def start_recording(self) -> None:
         if (self.transcription_handler.processing_thread and
                 self.transcription_handler.processing_thread.is_alive()):
             raise RuntimeError('前回の処理が完了していません')
 
+        self._selection_thread = None
+        self._selected_text = ''
         self.transcription_handler.reset_cancel()
         self.recorder.start_recording()
         self._ui_callbacks['update_record_button'](True)
@@ -135,13 +178,15 @@ class RecordingLifecycle:
         try:
             frames, sample_rate = self.recorder.stop_recording()
             logging.info('音声データを取得しました')
+            source_text = self._take_selected_text()
 
             self._ui_callbacks['update_record_button'](False)
             self._ui_callbacks['update_status_label']('テキスト出力中...')
 
             self.transcription_handler.processing_thread = threading.Thread(
                 target=self.transcription_handler.transcribe_frames,
-                args=(frames, sample_rate, self._safe_ui_update, self._safe_error_handler),
+                args=(frames, sample_rate, self._safe_ui_update, self._safe_error_handler,
+                      source_text),
                 daemon=True
             )
             self.transcription_handler.processing_thread.start()

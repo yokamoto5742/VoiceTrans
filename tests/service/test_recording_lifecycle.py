@@ -188,6 +188,65 @@ class TestRecordingLifecycleStopRecording:
             mock_handler.assert_called_once()
 
 
+class TestRecordingLifecycleEditRecording:
+    """toggle_edit_recording()のテストクラス"""
+
+    def setup_method(self):
+        (self.lifecycle, self.master, self.recorder, _, self.th,
+         self.clipboard_manager, _) = _make_lifecycle()
+        self.update_btn, self.update_label = _wire_callbacks(self.lifecycle)
+        self.recorder.stop_recording.return_value = ([b'frame'], 16000)
+
+    def _processing_thread_args(self, mock_thread_class: Mock) -> tuple:
+        for call_item in mock_thread_class.call_args_list:
+            if call_item.kwargs.get('target') == self.th.transcribe_frames:
+                return call_item.kwargs['args']
+        raise AssertionError('文字起こしスレッドが生成されていません')
+
+    @patch('service.recording_lifecycle.threading.Thread', wraps=threading.Thread)
+    def test_edit_recording_passes_selected_text(self, mock_thread_class):
+        """正常系: 録音中に取得した選択範囲を文字起こしに渡す"""
+        self.clipboard_manager.capture_selection.return_value = '元の文章'
+
+        with patch.object(self.lifecycle, '_safe_record'):
+            self.lifecycle.toggle_edit_recording()
+        self.recorder.is_recording = True
+        self.lifecycle.toggle_edit_recording()
+
+        self.recorder.start_recording.assert_called_once()
+        self.update_label.assert_any_call('音声編集中... (scroll_lockキーで停止)')
+        assert self._processing_thread_args(mock_thread_class)[4] == '元の文章'
+
+    @patch('service.recording_lifecycle.threading.Thread', wraps=threading.Thread)
+    def test_normal_recording_after_edit_passes_none(self, mock_thread_class):
+        """正常系: 通常の録音では選択範囲を取得せずNoneを渡す"""
+        with patch.object(self.lifecycle, '_safe_record'):
+            self.lifecycle.toggle_edit_recording()
+            self.recorder.is_recording = True
+            self.lifecycle.stop_recording()
+            self.recorder.is_recording = False
+            self.clipboard_manager.capture_selection.reset_mock()
+            self.th.processing_thread = None
+            mock_thread_class.reset_mock()
+            self.lifecycle.toggle_recording()
+        self.recorder.is_recording = True
+        self.lifecycle.toggle_recording()
+
+        self.clipboard_manager.capture_selection.assert_not_called()
+        assert self._processing_thread_args(mock_thread_class)[4] is None
+
+    def test_edit_recording_skips_when_processing(self):
+        """異常系: 前回の処理中は録音も選択範囲の取得もしない"""
+        busy_thread = Mock()
+        busy_thread.is_alive.return_value = True
+        self.th.processing_thread = busy_thread
+
+        self.lifecycle.toggle_edit_recording()
+
+        self.recorder.start_recording.assert_not_called()
+        self.clipboard_manager.capture_selection.assert_not_called()
+
+
 class TestRecordingLifecycleUsePunctuation:
     """use_punctuationプロパティのテストクラス"""
 
