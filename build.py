@@ -7,9 +7,9 @@ def build_executable():
         "--name=VoiceTrans",
         "--windowed",
         "--icon=assets/VoiceTrans.ico",
-        "--add-data", "utils/config.ini:.",
-        "--add-data", "data/replacements.txt:.",
-        "--add-data", "data/technical_terms.txt:.",
+        "--add-data", "utils/config.ini;.",
+        "--add-data", "data/replacements.txt;.",
+        "--add-data", "data/technical_terms.txt;.",
         "main.py"
     ])
 
